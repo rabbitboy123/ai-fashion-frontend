@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sparkles, ShoppingBag, User, LogOut, ChevronDown, Shield } from 'lucide-react';
+import { Sparkles, ShoppingBag, User, LogOut, ChevronDown, Shield, Package } from 'lucide-react';
 import useAuth from '@/hooks/useAuth';
 import useCart from '@/hooks/useCart';
 import BrandIconP from '@/components/common/BrandIconP';
@@ -121,6 +121,15 @@ export const Navbar = () => {
                         {user?.role === 'ROLE_ADMIN' ? 'Quản Trị Viên' : 'Thành Viên VIP'}
                       </span>
                     </div>
+
+                    <Link
+                      to="/orders"
+                      onClick={() => setDropdownOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#121212] hover:bg-[#F4F4F5] transition-colors border-b border-[#E4E4E7]"
+                    >
+                      <Package className="w-3.5 h-3.5 text-[#C5A880]" />
+                      <span>Đơn hàng của tôi</span>
+                    </Link>
 
                     {user?.role === 'ROLE_ADMIN' && (
                       <Link

@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   ShieldCheck,
   Truck,
-  CheckCircle2,
   ArrowRight,
   ArrowLeft,
   CreditCard,
@@ -20,6 +19,7 @@ import { formatCurrency } from '@/utils/formatCurrency';
 export const CheckoutPage = () => {
   const { user } = useAuth();
   const { items, totalAmount, totalQuantity, clearCart } = useCart();
+  const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
     receiverName: user?.fullName || '',
@@ -32,20 +32,6 @@ export const CheckoutPage = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [orderSuccess, setOrderSuccess] = useState(null);
-
-  useEffect(() => {
-    if (!orderSuccess?.id || orderSuccess.paymentMethod !== 'BANK_TRANSFER' || orderSuccess.paymentStatus !== 'PENDING') return undefined;
-    const timer = window.setInterval(async () => {
-      try {
-        const latestOrder = await orderService.getOrderById(orderSuccess.id);
-        if (latestOrder) setOrderSuccess((current) => ({ ...current, ...latestOrder }));
-      } catch {
-        // Keep the displayed order and retry on the next interval.
-      }
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [orderSuccess?.id, orderSuccess?.paymentMethod, orderSuccess?.paymentStatus]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -83,97 +69,27 @@ export const CheckoutPage = () => {
       };
 
       const result = await orderService.createOrder(orderPayload);
-      await clearCart();
-      setOrderSuccess(result);
+      // Nếu đơn đã tạo thành công, không chặn điều hướng dù clearCart lỗi.
+      clearCart().catch(() => {});
+      if (result?.id) {
+        navigate(`/orders/${result.id}`, {
+          replace: true,
+          state: { justCreated: true, order: result },
+        });
+      } else {
+        navigate('/orders', { replace: true });
+      }
     } catch (err) {
       console.error('Lỗi khi tạo đơn hàng:', err);
       setError(
         err?.response?.data?.message ||
+          err?.message ||
           'Không thể hoàn tất đơn đặt may đo. Vui lòng kiểm tra lại số lượng tồn kho hoặc thông tin.'
       );
     } finally {
       setLoading(false);
     }
   };
-
-  // Nếu đặt hàng thành công -> Hiển thị màn hình chúc mừng Haute Couture
-  if (orderSuccess) {
-    return (
-      <div className="max-w-2xl mx-auto py-12 sm:py-16 px-4">
-        <div className="rounded-3xl bg-white border border-[#E4E4E7] p-8 sm:p-12 shadow-xl text-center space-y-8 animate-fadeIn">
-          <div className="w-20 h-20 rounded-full bg-[#2A4843]/10 text-[#2A4843] flex items-center justify-center mx-auto border border-[#2A4843]/20 shadow-inner">
-            <CheckCircle2 className="w-10 h-10" />
-          </div>
-
-          <div className="space-y-2">
-            <span className="text-[11px] font-semibold text-[#C5A880] tracking-[0.25em] uppercase">
-              Bespoke Order Confirmed
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-serif text-[#121212] tracking-tight">
-              Đơn May Đo Đã Được Khởi Tạo Thành Công
-            </h1>
-            <p className="text-xs text-[#71717A] max-w-md mx-auto leading-relaxed">
-              Cảm ơn quý khách <strong>{orderSuccess.receiverName}</strong>. Nghệ nhân xưởng may đo đang tiến hành chuẩn bị vật liệu lụa và phụ kiện độc bản cho đơn hàng của bạn.
-            </p>
-          </div>
-
-          {/* Chi tiết đơn */}
-          <div className="rounded-2xl bg-[#FAFAFA] border border-[#E4E4E7] p-5 text-xs text-left space-y-3">
-            <div className="flex justify-between items-center pb-2 border-b border-[#E4E4E7]">
-              <span className="text-[#71717A]">Mã đơn may đo:</span>
-              <span className="font-mono font-bold text-[#121212] bg-white px-2.5 py-1 rounded-md border border-[#E4E4E7]">
-                {orderSuccess.orderCode || `#BESPOKE-${orderSuccess.id}`}
-              </span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-[#71717A]">Phương thức thanh toán:</span>
-              <span className="font-semibold text-[#121212]">
-                {orderSuccess.paymentMethod === 'COD'
-                  ? 'Thanh toán may đo khi nhận hàng (COD)'
-                  : 'Chuyển khoản ngân hàng'}
-              </span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-[#71717A]">Địa chỉ nhận hàng:</span>
-              <span className="font-medium text-[#121212] text-right max-w-xs truncate">
-                {orderSuccess.shippingAddress}
-              </span>
-            </div>
-            <div className="flex justify-between items-center pt-2 border-t border-[#E4E4E7]">
-              <span className="font-semibold text-[#121212]">Tổng giá trị đơn:</span>
-              <span className="text-base font-serif font-bold text-[#121212]">
-                {formatCurrency(orderSuccess.totalAmount || totalAmount)}
-              </span>
-            </div>
-          </div>
-
-          {orderSuccess.paymentMethod === 'BANK_TRANSFER' && (
-            <div className="rounded-2xl border border-[#C5A880]/40 bg-[#C5A880]/5 p-5 text-left space-y-3">
-              <h2 className="font-serif text-lg text-[#121212]">Hoàn tất chuyển khoản</h2>
-              {orderSuccess.paymentQrUrl && <img src={orderSuccess.paymentQrUrl} alt="Mã QR thanh toán đơn hàng" className="w-52 h-52 mx-auto object-contain rounded-xl bg-white" />}
-              <p className="text-xs text-[#71717A]">Nội dung chuyển khoản: <strong className="font-mono text-[#121212]">{orderSuccess.paymentReference || orderSuccess.orderCode}</strong></p>
-              {orderSuccess.paymentExpiresAt && <p className="text-xs text-[#71717A]">Mã thanh toán hết hạn lúc {new Date(orderSuccess.paymentExpiresAt).toLocaleString('vi-VN')}.</p>}
-              <p className="text-xs text-[#71717A]">Trạng thái thanh toán: <strong className="text-[#121212]">{orderSuccess.paymentStatus || 'PENDING'}</strong></p>
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4">
-            <Link to="/products" className="w-full sm:w-auto">
-              <button className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full bg-[#121212] text-white hover:bg-[#C5A880] hover:text-[#121212] text-xs font-semibold uppercase tracking-widest transition-colors shadow-md cursor-pointer">
-                <span>Tiếp Tục Chiêm Ngưỡng Sàn Diễn</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </Link>
-            <Link to="/" className="w-full sm:w-auto">
-              <button className="w-full sm:w-auto px-6 py-3.5 rounded-full border border-[#E4E4E7] text-[#71717A] hover:text-[#121212] hover:bg-[#F4F4F5] text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer">
-                Về Trang Chủ
-              </button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // Khi giỏ hàng trống mà truy cập trang Checkout
   if (items.length === 0) {
@@ -188,12 +104,19 @@ export const CheckoutPage = () => {
             Quý khách chưa chọn tác phẩm nào để đặt may đo. Vui lòng chọn sản phẩm trước khi thanh toán.
           </p>
         </div>
-        <Link to="/products">
-          <button className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#121212] text-white text-xs font-semibold uppercase tracking-widest hover:bg-[#C5A880] hover:text-[#121212] transition-colors cursor-pointer">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Quay Lại Sàn Diễn 3D</span>
-          </button>
-        </Link>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <Link to="/products">
+            <button className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#121212] text-white text-xs font-semibold uppercase tracking-widest hover:bg-[#C5A880] hover:text-[#121212] transition-colors cursor-pointer">
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Quay Lại Sàn Diễn 3D</span>
+            </button>
+          </Link>
+          <Link to="/orders">
+            <button className="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-[#E4E4E7] text-[#121212] text-xs font-semibold uppercase tracking-wider hover:bg-[#F4F4F5] transition-colors cursor-pointer">
+              <span>Xem Đơn Đã Đặt</span>
+            </button>
+          </Link>
+        </div>
       </div>
     );
   }
@@ -388,7 +311,7 @@ export const CheckoutPage = () => {
                     </span>
                   </div>
                   <p className="text-[11px] text-[#71717A] leading-relaxed">
-                    Xác nhận tự động trong 30 giây với tài khoản ngân hàng của thương hiệu Atelier.
+                    Sau khi tạo đơn, bạn sẽ được chuyển tới trang chi tiết đơn chứa mã QR và hướng dẫn chuyển khoản. Trạng thái chỉ chuyển sang đã thanh toán (PAID) sau khi hệ thống xác nhận giao dịch hợp lệ.
                   </p>
                 </div>
               </label>

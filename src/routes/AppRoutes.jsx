@@ -12,6 +12,8 @@ const ProductDetailPage = lazy(() => import('@/pages/ProductDetail/ProductDetail
 const AIStylistPage = lazy(() => import('@/pages/AIStylist/AIStylistPage'));
 const CartPage = lazy(() => import('@/pages/Cart/CartPage'));
 const CheckoutPage = lazy(() => import('@/pages/Checkout/CheckoutPage'));
+const OrdersPage = lazy(() => import('@/pages/Orders/OrdersPage'));
+const OrderDetailPage = lazy(() => import('@/pages/Orders/OrderDetailPage'));
 const LoginPage = lazy(() => import('@/pages/Auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/pages/Auth/RegisterPage'));
 const PasswordResetPage = lazy(() => import('@/pages/Auth/PasswordResetPage'));
@@ -41,6 +43,8 @@ export const AppRoutes = () => {
           {/* Tuyến đường yêu cầu đăng nhập */}
           <Route element={<ProtectedRoute />}>
             <Route path="checkout" element={<CheckoutPage />} />
+            <Route path="orders" element={<OrdersPage />} />
+            <Route path="orders/:id" element={<OrderDetailPage />} />
           </Route>
 
           {/* Tuyến đường Quản trị viên (ROLE_ADMIN) */}
