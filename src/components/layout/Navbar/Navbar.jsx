@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sparkles, ShoppingBag, User, LogOut, ChevronDown, Shield, Package } from 'lucide-react';
+import { Sparkles, ShoppingBag, User, LogOut, ChevronDown, Shield, Package, Menu, X } from 'lucide-react';
 import useAuth from '@/hooks/useAuth';
 import useCart from '@/hooks/useCart';
 import BrandIconP from '@/components/common/BrandIconP';
@@ -10,6 +10,7 @@ export const Navbar = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const { totalQuantity } = useCart();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dropdownRef = useRef(null);
 
   const isActive = (path) => {
@@ -31,6 +32,7 @@ export const Navbar = () => {
   if (prevPath !== location.pathname) {
     setPrevPath(location.pathname);
     setDropdownOpen(false);
+    setMobileMenuOpen(false);
   }
 
   return (
@@ -39,10 +41,10 @@ export const Navbar = () => {
         <div className="flex items-center justify-between h-20">
           
           {/* Logo Typography Serif Tối Giản kết hợp Monogram P */}
-          <Link to="/" className="flex items-center gap-2.5 group">
+          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 group shrink-0">
             <BrandIconP size={32} className="group-hover:scale-105 transition-transform duration-300" />
             <div className="flex items-center gap-1.5">
-              <span className="font-serif font-bold text-2xl tracking-[0.2em] text-[#121212] group-hover:text-[#C5A880] transition-colors">
+              <span className="font-serif font-bold text-lg sm:text-2xl tracking-[0.16em] sm:tracking-[0.2em] text-[#121212] group-hover:text-[#C5A880] transition-colors whitespace-nowrap">
                 AI FASHION
               </span>
               <span className="w-1.5 h-1.5 rounded-full bg-[#C5A880] mb-3 inline-block" />
@@ -81,10 +83,10 @@ export const Navbar = () => {
           </nav>
 
           {/* Right actions */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <Link
               to="/cart"
-              className="relative p-2.5 rounded-full text-[#121212] hover:text-[#C5A880] hover:bg-white transition-colors"
+              className="relative p-2 sm:p-2.5 rounded-full text-[#121212] hover:text-[#C5A880] hover:bg-white transition-colors"
               aria-label="Giỏ hàng"
             >
               <ShoppingBag className="w-4 h-4" />
@@ -100,12 +102,14 @@ export const Navbar = () => {
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((prev) => !prev)}
-                  className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full bg-white border border-[#E4E4E7] hover:border-[#C5A880] transition-colors shadow-xs cursor-pointer"
+                  className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 pr-2 sm:pr-3 py-1.5 rounded-full bg-white border border-[#E4E4E7] hover:border-[#C5A880] transition-colors shadow-xs cursor-pointer"
+                  aria-label="Menu tài khoản"
+                  aria-expanded={dropdownOpen}
                 >
                   <div className="w-6 h-6 rounded-full bg-[#121212] text-[#C5A880] font-semibold text-[11px] flex items-center justify-center">
                     {user?.fullName ? user.fullName.charAt(0).toUpperCase() : 'U'}
                   </div>
-                  <span className="text-xs font-medium text-[#121212] max-w-[120px] truncate">
+                  <span className="hidden sm:inline text-xs font-medium text-[#121212] max-w-[120px] truncate">
                     {user?.fullName?.split(' ').pop() || user?.fullName || 'Thành viên'}
                   </span>
                   <ChevronDown className={`w-3.5 h-3.5 text-[#71717A] transition-transform duration-200 ${dropdownOpen ? 'rotate-180' : ''}`} />
@@ -159,14 +163,77 @@ export const Navbar = () => {
             ) : (
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs uppercase tracking-wider font-medium text-[#121212] hover:bg-white border border-transparent hover:border-[#E4E4E7] transition-all"
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full text-xs uppercase tracking-wider font-medium text-[#121212] hover:bg-white border border-transparent hover:border-[#E4E4E7] transition-all"
               >
                 <User className="w-3.5 h-3.5 text-[#71717A]" />
-                <span>Đăng nhập</span>
+                <span className="hidden sm:inline">Đăng nhập</span>
               </Link>
             )}
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="md:hidden p-2 rounded-full text-[#121212] hover:bg-white border border-transparent hover:border-[#E4E4E7] transition-colors cursor-pointer"
+              aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu'}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Navigation Menu */}
+        {mobileMenuOpen && (
+          <nav
+            aria-label="Điều hướng di động"
+            className="md:hidden py-4 border-t border-[#E4E4E7] flex flex-col gap-1.5 animate-fadeIn"
+          >
+            <Link
+              to="/"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`px-4 py-2.5 rounded-xl text-xs uppercase tracking-[0.16em] font-medium transition-colors ${
+                isActive('/') ? 'bg-[#121212] text-white font-semibold' : 'text-[#71717A] hover:bg-white hover:text-[#121212]'
+              }`}
+            >
+              Trang chủ
+            </Link>
+            <Link
+              to="/products"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`px-4 py-2.5 rounded-xl text-xs uppercase tracking-[0.16em] font-medium transition-colors ${
+                isActive('/products') ? 'bg-[#121212] text-white font-semibold' : 'text-[#71717A] hover:bg-white hover:text-[#121212]'
+              }`}
+            >
+              Bộ sưu tập
+            </Link>
+            <Link
+              to="/ai-stylist"
+              onClick={() => setMobileMenuOpen(false)}
+              className={`px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-semibold inline-flex items-center gap-2 transition-colors ${
+                isActive('/ai-stylist')
+                  ? 'bg-[#121212] text-white'
+                  : 'bg-white text-[#121212] border border-[#C5A880]/50'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#C5A880]" />
+              <span>AI Stylist</span>
+            </Link>
+            {user?.role === 'ROLE_ADMIN' && (
+              <Link
+                to="/admin"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-semibold inline-flex items-center gap-2 transition-colors ${
+                  isActive('/admin')
+                    ? 'bg-[#C5A880] text-[#121212]'
+                    : 'bg-[#121212]/5 text-[#121212] border border-[#E4E4E7]'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5 text-[#C5A880]" />
+                <span>Quản Trị Atelier</span>
+              </Link>
+            )}
+          </nav>
+        )}
       </div>
     </header>
   );

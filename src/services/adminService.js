@@ -13,16 +13,12 @@ export const adminService = {
   },
 
   /**
-   * Nạp chi tiết sản phẩm kèm danh sách biến thể thật từ Backend Database Neon
+   * Nạp chi tiết sản phẩm kèm danh sách biến thể thật từ Backend Database.
+   * Để lỗi truyền ra ngoài để UI không hiểu nhầm lỗi API là sản phẩm chưa có biến thể.
    */
   loadProductDetail: async (productId) => {
-    try {
-      const res = await productService.getProductById(productId);
-      return res?.data || res || null;
-    } catch (err) {
-      console.warn(`Không thể nạp chi tiết sản phẩm #${productId}:`, err?.message || err);
-      return null;
-    }
+    const res = await productService.getProductById(productId);
+    return res?.data || res || null;
   },
 
   /**
@@ -42,7 +38,7 @@ export const adminService = {
   },
 
   /**
-   * Xóa tác phẩm khỏi hệ thống
+   * Ẩn sản phẩm khỏi cửa hàng (backend DELETE /api/admin/products/{id} chuyển trạng thái sang INACTIVE).
    */
   deleteProduct: async (productId) => {
     const response = await apiInstance.delete(`/admin/products/${productId}`);
@@ -50,7 +46,8 @@ export const adminService = {
   },
 
   /**
-   * Thêm một biến thể Size / Màu sắc mới cho tác phẩm vào Database
+   * Thêm biến thể Size / Màu sắc mới.
+   * Lưu ý hợp đồng hiện tại: trùng product/size/color sẽ cập nhật đè stock, giá phụ và ảnh của biến thể cũ.
    */
   addVariant: async (productId, variantData) => {
     const response = await apiInstance.post(`/admin/products/${productId}/variants`, variantData);
@@ -58,7 +55,7 @@ export const adminService = {
   },
 
   /**
-   * Xóa một biến thể cụ thể của tác phẩm trong Database
+   * Xóa vật lý một biến thể cụ thể (hiện backend chưa có guard tham chiếu đơn hàng rõ ràng).
    */
   deleteVariant: async (productId, variantId) => {
     const response = await apiInstance.delete(`/admin/variants/${variantId}`);
