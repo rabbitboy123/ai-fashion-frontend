@@ -55,7 +55,10 @@ const getPaymentStatusStyle = (status) => {
     case 'PAID':
       return 'bg-[#2A4843]/15 text-[#2A4843] border-[#2A4843]/30';
     case 'REVIEW_REQUIRED':
+    case 'REFUND_REQUIRED':
       return 'bg-orange-50 text-orange-700 border-orange-200';
+    case 'REFUNDED':
+      return 'bg-blue-50 text-blue-700 border-blue-200';
     case 'EXPIRED':
     case 'FAILED':
       return 'bg-red-50 text-red-700 border-red-200';
@@ -75,6 +78,7 @@ export const AdminDashboardPage = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reconciliationError, setReconciliationError] = useState('');
+  const [categoryError, setCategoryError] = useState('');
   const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', text: string }
 
   const [expandedProduct, setExpandedProduct] = useState(null);
@@ -84,6 +88,14 @@ export const AdminDashboardPage = () => {
   const [savingStockId, setSavingStockId] = useState(null);
   const [savedSuccess, setSavedSuccess] = useState(null);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [refundTarget, setRefundTarget] = useState(null);
+  const [refundReference, setRefundReference] = useState('');
+  const [refundConfirmed, setRefundConfirmed] = useState(false);
+  const [confirmingRefund, setConfirmingRefund] = useState(false);
+  const [refundError, setRefundError] = useState('');
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [cancelError, setCancelError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modal Thêm tác phẩm
@@ -92,7 +104,7 @@ export const AdminDashboardPage = () => {
   const [modalError, setModalError] = useState('');
   const [newProduct, setNewProduct] = useState({
     name: '',
-    categoryId: 1,
+    categoryId: '',
     price: 15000000,
     brand: 'Bespoke Atelier',
     material: 'Lụa Tơ Tằm Thượng Hạng',
@@ -135,6 +147,7 @@ export const AdminDashboardPage = () => {
     }
     setLoadError('');
     setReconciliationError('');
+    setCategoryError('');
 
     try {
       const [productList, orderList, catRes] = await Promise.all([
@@ -149,6 +162,9 @@ export const AdminDashboardPage = () => {
       const catList = catRes?.data || catRes || [];
       if (Array.isArray(catList) && catList.length > 0) {
         setCategories(catList);
+      } else {
+        setCategories([]);
+        setCategoryError('Chưa tải được danh mục. Không thể thêm sản phẩm cho đến khi danh mục có sẵn.');
       }
 
       const initialStock = {};
@@ -195,6 +211,8 @@ export const AdminDashboardPage = () => {
         const catList = catRes?.data || catRes || [];
         if (Array.isArray(catList) && catList.length > 0) {
           setCategories(catList);
+        } else {
+          setCategoryError('Chưa tải được danh mục. Không thể thêm sản phẩm cho đến khi danh mục có sẵn.');
         }
 
         const initialStock = {};
@@ -322,9 +340,7 @@ export const AdminDashboardPage = () => {
     try {
       const updated = await adminService.updateOrderStatus(orderId, newStatus);
       setOrders((prev) =>
-        prev.map((o) =>
-          o.id === orderId ? (updated?.id ? updated : { ...o, status: newStatus }) : o
-        )
+        prev.map((o) => (String(o.id) === String(orderId) ? updated : o))
       );
       showFeedback('success', `Đã cập nhật trạng thái đơn #${orderId} sang ${updated?.status || newStatus}.`);
     } catch (err) {
@@ -334,12 +350,69 @@ export const AdminDashboardPage = () => {
     }
   };
 
+  const openRefundModal = (order) => {
+    setRefundTarget(order);
+    setRefundReference('');
+    setRefundConfirmed(false);
+    setRefundError('');
+  };
+
+  const handleConfirmRefund = async (event) => {
+    event.preventDefault();
+    if (!refundTarget || confirmingRefund) return;
+    const reference = refundReference.trim();
+    if (!reference || reference.length > 100 || !refundConfirmed) {
+      setRefundError('Nhập mã tham chiếu tối đa 100 ký tự và xác nhận đã hoàn tiền ngoài hệ thống.');
+      return;
+    }
+
+    setConfirmingRefund(true);
+    setRefundError('');
+    try {
+      const updated = await adminService.confirmManualRefund(refundTarget.id, reference);
+      if (String(updated?.id) !== String(refundTarget.id)) {
+        throw new Error('Máy chủ không trả về đúng đơn hàng sau khi ghi nhận hoàn tiền.');
+      }
+      setOrders((prev) => prev.map((order) => (order.id === updated.id ? updated : order)));
+      setRefundTarget(null);
+      showFeedback('success', `Đã ghi nhận tham chiếu hoàn tiền cho đơn #${updated.id}.`);
+    } catch (err) {
+      setRefundError(getErrorMessage(err, 'Không thể ghi nhận hoàn tiền. Vui lòng kiểm tra lại trạng thái đơn.'));
+    } finally {
+      setConfirmingRefund(false);
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    if (!cancelTarget || cancellingOrder) return;
+    setCancellingOrder(true);
+    setCancelError('');
+    try {
+      const updated = await adminService.updateOrderStatus(cancelTarget.id, 'CANCELLED');
+      if (String(updated?.id) !== String(cancelTarget.id)) {
+        throw new Error('Máy chủ không trả về đúng đơn hàng sau khi yêu cầu hủy.');
+      }
+      setOrders((prev) => prev.map((order) => (order.id === updated.id ? updated : order)));
+      setCancelTarget(null);
+      showFeedback(
+        'success',
+        updated.status === 'REFUND_REQUIRED'
+          ? `Đơn #${updated.id} đang chờ hoàn tiền. Chưa được coi là đã hoàn tiền hoặc hủy xong.`
+          : `Đơn #${updated.id} đã được hủy theo trạng thái backend.`
+      );
+    } catch (err) {
+      setCancelError(getErrorMessage(err, 'Không thể hủy đơn. Vui lòng kiểm tra lại trạng thái mới nhất.'));
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
   // Thêm sản phẩm mới
   const handleOpenAddModal = () => {
     setModalError('');
     setNewProduct({
       name: '',
-      categoryId: categories[0]?.id || 1,
+      categoryId: categories[0]?.id ?? '',
       price: 15000000,
       brand: 'Bespoke Atelier',
       material: 'Lụa Tơ Tằm Thượng Hạng',
@@ -357,6 +430,10 @@ export const AdminDashboardPage = () => {
 
     if (!newProduct.name.trim()) {
       setModalError('Vui lòng nhập tên tác phẩm.');
+      return;
+    }
+    if (!categories.some((category) => String(category.id) === String(newProduct.categoryId))) {
+      setModalError('Danh mục chưa sẵn sàng. Vui lòng làm mới trang quản trị rồi thử lại.');
       return;
     }
     if (!Number.isFinite(Number(newProduct.price)) || Number(newProduct.price) < 0) {
@@ -405,7 +482,7 @@ export const AdminDashboardPage = () => {
       id: product.id,
       name: product.name || '',
       price: product.price ?? 0,
-      categoryId: product.categoryId || product.category?.id || (categories[0]?.id ?? 1),
+      categoryId: product.categoryId ?? product.category?.id ?? '',
       brand: product.brand || 'Bespoke Atelier',
       material: product.material || 'Lụa Tơ Tằm Thượng Hạng',
       style: product.style || 'Sang Trọng',
@@ -435,6 +512,7 @@ export const AdminDashboardPage = () => {
         ...editingProduct,
         name: editingProduct.name.trim(),
         price: Number(editingProduct.price),
+        ...(categories.length === 0 ? { categoryId: undefined } : {}),
       };
       const updated = await adminService.updateProduct(editingProduct.id, payload);
       setProducts((prev) =>
@@ -658,6 +736,7 @@ export const AdminDashboardPage = () => {
           <button
             type="button"
             onClick={handleOpenAddModal}
+            disabled={categories.length === 0}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#121212] text-white hover:bg-[#C5A880] hover:text-[#121212] text-xs font-semibold uppercase tracking-wider transition-all duration-200 shadow-md cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -667,6 +746,11 @@ export const AdminDashboardPage = () => {
       </div>
 
       {/* Initial Load Error */}
+      {categoryError && (
+        <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          {categoryError}
+        </div>
+      )}
       {loadError && (
         <div
           role="alert"
@@ -1081,8 +1165,9 @@ export const AdminDashboardPage = () => {
             ) : (
               orders.map((order) => {
                 const isUpdatingThis = updatingOrderId === order.id;
-                const unpaidBankTransfer =
+                const cannotAdvanceBankTransfer =
                   order.paymentMethod === 'BANK_TRANSFER' && order.paymentStatus !== 'PAID';
+                const isClosed = ['CANCELLED', 'REFUND_REQUIRED', 'DELIVERED', 'COMPLETED'].includes(order.status);
 
                 return (
                   <div key={order.id} className="p-4 sm:p-6 space-y-4">
@@ -1121,7 +1206,7 @@ export const AdminDashboardPage = () => {
                         <button
                           type="button"
                           onClick={() => handleUpdateOrderStatus(order.id, 'CONFIRMED')}
-                          disabled={isUpdatingThis || order.status === 'CONFIRMED' || unpaidBankTransfer}
+                          disabled={isUpdatingThis || isClosed || order.status === 'CONFIRMED' || cannotAdvanceBankTransfer}
                           className="px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[#121212] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                         >
                           Xác Nhận
@@ -1129,7 +1214,7 @@ export const AdminDashboardPage = () => {
                         <button
                           type="button"
                           onClick={() => handleUpdateOrderStatus(order.id, 'SHIPPING')}
-                          disabled={isUpdatingThis || order.status === 'SHIPPING' || unpaidBankTransfer}
+                          disabled={isUpdatingThis || isClosed || order.status === 'SHIPPING' || cannotAdvanceBankTransfer}
                           className="px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider border border-[#E4E4E7] bg-white hover:bg-[#F4F4F5] text-[#121212] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                         >
                           Giao Hàng
@@ -1137,18 +1222,51 @@ export const AdminDashboardPage = () => {
                         <button
                           type="button"
                           onClick={() => handleUpdateOrderStatus(order.id, 'DELIVERED')}
-                          disabled={isUpdatingThis || order.status === 'DELIVERED' || unpaidBankTransfer}
+                          disabled={isUpdatingThis || isClosed || cannotAdvanceBankTransfer}
                           className="px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider bg-[#2A4843] text-white hover:bg-[#121212] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                         >
                           Đã Giao
                         </button>
+                        {order.status === 'REFUND_REQUIRED' && order.paymentStatus === 'REFUND_REQUIRED' && (
+                          <button
+                            type="button"
+                            onClick={() => openRefundModal(order)}
+                            disabled={isUpdatingThis}
+                            className="px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider bg-orange-700 text-white hover:bg-orange-800 disabled:opacity-40 cursor-pointer"
+                          >
+                            Ghi nhận đã hoàn tiền
+                          </button>
+                        )}
+                        {!['CANCELLED', 'REFUND_REQUIRED', 'DELIVERED', 'COMPLETED'].includes(order.status) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelTarget(order);
+                              setCancelError('');
+                            }}
+                            disabled={isUpdatingThis}
+                            className="px-3 py-1.5 rounded-lg text-[10px] font-semibold uppercase tracking-wider border border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-40 cursor-pointer"
+                          >
+                            Hủy đơn
+                          </button>
+                        )}
                         {isUpdatingThis && <Loader2 className="w-4 h-4 animate-spin text-[#C5A880]" />}
                       </div>
                     </div>
 
-                    {unpaidBankTransfer && (
+                    {cannotAdvanceBankTransfer && order.paymentStatus !== 'REFUND_REQUIRED' && order.paymentStatus !== 'REFUNDED' && (
                       <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                         Đơn chuyển khoản chưa đạt trạng thái PAID — chưa thể xác nhận/giao hàng từ giao diện.
+                      </p>
+                    )}
+                    {order.paymentStatus === 'REFUND_REQUIRED' && (
+                      <p className="text-[11px] text-orange-800 bg-orange-50 border border-orange-200 rounded-xl px-3 py-2">
+                        Đơn đang chờ hoàn tiền thủ công. Chỉ xác nhận sau khi đã đối chiếu giao dịch hoàn tiền ngoài hệ thống.
+                      </p>
+                    )}
+                    {order.paymentStatus === 'REFUNDED' && (
+                      <p className="text-[11px] text-blue-800 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2">
+                        Đã ghi nhận tham chiếu hoàn tiền: {order.refundReference || 'không có mã'}. Đây là thông tin nhân viên nhập, không phải xác nhận từ ngân hàng.
                       </p>
                     )}
 
@@ -1297,25 +1415,16 @@ export const AdminDashboardPage = () => {
                   <label className="font-semibold text-[#121212]">Danh mục *</label>
                   <select
                     value={newProduct.categoryId}
+                    disabled={categories.length === 0}
                     onChange={(e) =>
                       setNewProduct({ ...newProduct, categoryId: Number(e.target.value) })
                     }
                     className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl focus:ring-1 focus:ring-[#C5A880] text-[#121212]"
                   >
-                    {categories.length > 0 ? (
-                      categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value={1}>Đầm Dạ Hội (Haute Couture)</option>
-                        <option value={2}>Áo Dài Di Sản</option>
-                        <option value={3}>Quần Jeans (Bespoke Denim)</option>
-                        <option value={4}>Set Đồ Thiết Kế</option>
-                      </>
-                    )}
+                    {categories.length === 0 && <option value="">Không tải được danh mục</option>}
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -1467,7 +1576,8 @@ export const AdminDashboardPage = () => {
                 <div className="space-y-1">
                   <label className="font-semibold text-[#121212]">Danh mục *</label>
                   <select
-                    value={editingProduct.categoryId || 1}
+                    value={categories.length ? editingProduct.categoryId : ''}
+                    disabled={categories.length === 0}
                     onChange={(e) =>
                       setEditingProduct({
                         ...editingProduct,
@@ -1476,20 +1586,10 @@ export const AdminDashboardPage = () => {
                     }
                     className="w-full px-3.5 py-2.5 bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl focus:ring-1 focus:ring-[#C5A880] text-[#121212]"
                   >
-                    {categories.length > 0 ? (
-                      categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value={1}>Đầm Dạ Hội (Haute Couture)</option>
-                        <option value={2}>Áo Dài Di Sản</option>
-                        <option value={3}>Quần Jeans (Bespoke Denim)</option>
-                        <option value={4}>Set Đồ Thiết Kế</option>
-                      </>
-                    )}
+                    {categories.length === 0 && <option value="">Không tải được danh mục</option>}
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -1780,6 +1880,56 @@ export const AdminDashboardPage = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" className="rounded-3xl bg-white p-6 max-w-md w-full shadow-2xl space-y-4">
+            <h3 id="cancel-order-title" className="text-lg font-serif font-semibold text-[#121212]">
+              Hủy đơn {cancelTarget.orderCode || `#${cancelTarget.id}`}?
+            </h3>
+            <p className="text-xs text-[#71717A] leading-relaxed">
+              {cancelTarget.paymentMethod === 'BANK_TRANSFER' && cancelTarget.paymentStatus === 'PAID'
+                ? 'Đơn đã thanh toán sẽ chuyển sang chờ hoàn tiền. Cần hoàn tiền ngoài hệ thống và ghi nhận tham chiếu trước khi đóng đơn; thao tác này không tự chuyển tiền.'
+                : 'Hủy trước khi giao sẽ trả tồn kho theo xử lý của backend. Vui lòng kiểm tra đơn và giao dịch liên quan trước khi xác nhận.'}
+            </p>
+            {cancelError && <p role="alert" className="text-xs text-red-700 bg-red-50 p-3 rounded-xl">{cancelError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setCancelTarget(null)} disabled={cancellingOrder} className="px-4 py-2 rounded-full border border-[#E4E4E7] text-xs cursor-pointer">Giữ đơn</button>
+              <button type="button" onClick={handleCancelOrder} disabled={cancellingOrder} className="px-4 py-2 rounded-full bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer">
+                {cancellingOrder ? 'Đang xử lý...' : 'Xác nhận hủy'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {refundTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <form role="dialog" aria-modal="true" aria-labelledby="refund-title" onSubmit={handleConfirmRefund} className="rounded-3xl bg-white p-6 max-w-md w-full shadow-2xl space-y-4">
+            <h3 id="refund-title" className="text-lg font-serif font-semibold text-[#121212]">
+              Ghi nhận hoàn tiền đơn {refundTarget.orderCode || `#${refundTarget.id}`}
+            </h3>
+            <p className="text-xs text-[#71717A] leading-relaxed">
+              Chỉ ghi nhận sau khi bạn đã hoàn tiền và đối chiếu giao dịch ngoài hệ thống. Thao tác này không tự chuyển tiền hoặc xác minh với ngân hàng.
+            </p>
+            <label className="block text-xs font-semibold text-[#121212] space-y-1">
+              <span>Mã tham chiếu giao dịch hoàn tiền *</span>
+              <input value={refundReference} onChange={(event) => setRefundReference(event.target.value)} maxLength={100} required className="w-full px-3 py-2.5 border border-[#E4E4E7] rounded-xl font-normal" />
+            </label>
+            <label className="flex items-start gap-2 text-xs text-[#121212]">
+              <input type="checkbox" checked={refundConfirmed} onChange={(event) => setRefundConfirmed(event.target.checked)} className="mt-0.5" />
+              <span>Tôi xác nhận tiền đã được hoàn ngoài hệ thống và mã tham chiếu trên là đúng.</span>
+            </label>
+            {refundError && <p role="alert" className="text-xs text-red-700 bg-red-50 p-3 rounded-xl">{refundError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRefundTarget(null)} disabled={confirmingRefund} className="px-4 py-2 rounded-full border border-[#E4E4E7] text-xs cursor-pointer">Đóng</button>
+              <button type="submit" disabled={confirmingRefund || !refundConfirmed || !refundReference.trim()} className="px-4 py-2 rounded-full bg-orange-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer">
+                {confirmingRefund ? 'Đang ghi nhận...' : 'Ghi nhận đã hoàn tiền'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -2,14 +2,34 @@ import apiInstance from './api';
 import { productService } from './productService';
 import { API_ENDPOINTS } from '@/constants/apiEndpoints';
 
+const requireList = (response, label) => {
+  const data = response.data?.data !== undefined ? response.data.data : response.data;
+  if (!Array.isArray(data)) {
+    throw new Error(`Máy chủ trả về ${label} không hợp lệ.`);
+  }
+  return data;
+};
+
+const requireEntity = (response, label, expectedId) => {
+  const data = response.data?.data !== undefined ? response.data.data : response.data;
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    data.id == null ||
+    (expectedId != null && String(data.id) !== String(expectedId))
+  ) {
+    throw new Error(`Máy chủ trả về ${label} không hợp lệ.`);
+  }
+  return data;
+};
+
 export const adminService = {
   /**
    * Lấy danh sách toàn bộ sản phẩm kèm đầy đủ biến thể thật từ Backend Neon Database
    */
   getProductsWithVariants: async () => {
     const response = await apiInstance.get('/admin/products');
-    const data = response.data?.data !== undefined ? response.data.data : response.data;
-    return Array.isArray(data) ? data : [];
+    return requireList(response, 'danh sách sản phẩm');
   },
 
   /**
@@ -26,7 +46,7 @@ export const adminService = {
    */
   createProduct: async (productData) => {
     const response = await apiInstance.post('/admin/products', productData);
-    return response.data?.data || response.data;
+    return requireEntity(response, 'sản phẩm vừa tạo');
   },
 
   /**
@@ -34,7 +54,7 @@ export const adminService = {
    */
   updateProduct: async (productId, updatedData) => {
     const response = await apiInstance.put(`/admin/products/${productId}`, updatedData);
-    return response.data?.data || response.data;
+    return requireEntity(response, 'sản phẩm vừa sửa', productId);
   },
 
   /**
@@ -51,7 +71,7 @@ export const adminService = {
    */
   addVariant: async (productId, variantData) => {
     const response = await apiInstance.post(`/admin/products/${productId}/variants`, variantData);
-    return response.data?.data || response.data;
+    return requireEntity(response, 'biến thể vừa tạo');
   },
 
   /**
@@ -69,7 +89,7 @@ export const adminService = {
     const response = await apiInstance.put(`/admin/variants/${variantId}/stock`, {
       stockQuantity: Number(newStock),
     });
-    return response.data?.data || response.data;
+    return requireEntity(response, 'biến thể vừa cập nhật', variantId);
   },
 
   /**
@@ -77,14 +97,12 @@ export const adminService = {
    */
   getAllOrders: async () => {
     const response = await apiInstance.get(API_ENDPOINTS.ADMIN.ORDERS);
-    const data = response.data?.data !== undefined ? response.data.data : response.data;
-    return Array.isArray(data) ? data : [];
+    return requireList(response, 'danh sách đơn hàng');
   },
 
   getPaymentReconciliation: async () => {
     const response = await apiInstance.get(API_ENDPOINTS.ADMIN.PAYMENT_RECONCILIATION);
-    const data = response.data?.data !== undefined ? response.data.data : response.data;
-    return Array.isArray(data) ? data : [];
+    return requireList(response, 'danh sách giao dịch đối soát');
   },
 
   /**
@@ -95,7 +113,14 @@ export const adminService = {
     const response = await apiInstance.put(API_ENDPOINTS.ADMIN.ORDER_STATUS(orderId), {
       status: newStatus,
     });
-    return response.data?.data || response.data;
+    return requireEntity(response, 'đơn hàng vừa cập nhật', orderId);
+  },
+
+  confirmManualRefund: async (orderId, refundReference) => {
+    const response = await apiInstance.post(API_ENDPOINTS.ADMIN.CONFIRM_REFUND(orderId), {
+      refundReference,
+    });
+    return requireEntity(response, 'đơn hàng sau hoàn tiền', orderId);
   },
 };
 
