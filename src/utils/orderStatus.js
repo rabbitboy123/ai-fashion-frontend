@@ -1,8 +1,12 @@
 export const isPaymentConfirmed = (order) => order?.paymentStatus === 'PAID';
 
-export const shouldShowPaymentQr = (order) =>
+export const shouldShowPaymentQr = (order, nowMs = Date.now(), verified = false) =>
   order?.paymentMethod === 'BANK_TRANSFER' &&
   order?.paymentStatus === 'PENDING' &&
+  order?.status !== 'CANCELLED' &&
+  verified &&
+  Number.isFinite(new Date(order?.paymentExpiresAt).getTime()) &&
+  new Date(order.paymentExpiresAt).getTime() > nowMs &&
   Boolean(order?.paymentQrUrl);
 
 export const getOrderStatusMeta = (status) => {

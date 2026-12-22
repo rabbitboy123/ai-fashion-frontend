@@ -18,7 +18,7 @@ import { formatCurrency } from '@/utils/formatCurrency';
 
 export const CheckoutPage = () => {
   const { user } = useAuth();
-  const { items, totalAmount, totalQuantity, clearCart } = useCart();
+  const { items, totalAmount, totalQuantity, clearCartLocal } = useCart();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -69,8 +69,8 @@ export const CheckoutPage = () => {
       };
 
       const result = await orderService.createOrder(orderPayload);
-      // Nếu đơn đã tạo thành công, không chặn điều hướng dù clearCart lỗi.
-      clearCart().catch(() => {});
+      // Backend đã xóa giỏ khi tạo đơn; đồng bộ trạng thái hiển thị mà không gửi request xóa lần nữa.
+      clearCartLocal();
       if (result?.id) {
         navigate(`/orders/${result.id}`, {
           replace: true,
