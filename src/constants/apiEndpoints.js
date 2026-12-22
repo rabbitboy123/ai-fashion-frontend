@@ -41,6 +41,7 @@ export const API_ENDPOINTS = {
   ADMIN: {
     ORDERS: '/admin/orders',
     ORDER_STATUS: (id) => `/admin/orders/${id}/status`,
+    CONFIRM_REFUND: (id) => `/admin/orders/${id}/confirm-refund`,
     PAYMENT_RECONCILIATION: '/admin/payments/reconciliation',
   },
 };
