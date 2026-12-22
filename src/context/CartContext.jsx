@@ -223,6 +223,11 @@ export const CartProvider = ({ children }) => {
     }
   }, []);
 
+  // POST tạo đơn đã dọn giỏ trên backend; chỉ đồng bộ trạng thái hiển thị sau khi thành công.
+  const clearCartLocal = useCallback(() => {
+    setCart({ items: [], totalQuantity: 0, totalAmount: 0 });
+  }, []);
+
   return (
     <CartContext.Provider
       value={{
@@ -236,6 +241,7 @@ export const CartProvider = ({ children }) => {
         updateQuantity,
         removeFromCart,
         clearCart,
+        clearCartLocal,
         refreshCart,
       }}
     >
