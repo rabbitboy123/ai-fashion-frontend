@@ -594,6 +594,20 @@ export const AdminDashboardPage = () => {
 
     setSubmittingVariant(true);
     try {
+      const latestProducts = await adminService.getProductsWithVariants();
+      const latestTarget = latestProducts.find((product) => product.id === variantModalProductId);
+      if (!latestTarget || !Array.isArray(latestTarget.variants)) {
+        throw new Error('Chưa xác minh được danh sách biến thể hiện tại. Vui lòng làm mới và thử lại.');
+      }
+      const duplicate = latestTarget.variants.some(
+        (variant) =>
+          variant.sizeName?.trim().toLowerCase() === newVariantData.sizeName.trim().toLowerCase() &&
+          variant.colorName?.trim().toLowerCase() === newVariantData.colorName.trim().toLowerCase()
+      );
+      if (duplicate) {
+        setModalError('Biến thể size/màu đã tồn tại. Tạm dừng thao tác để tránh ghi đè tồn kho và giá; chờ quy tắc xử lý trùng được chốt.');
+        return;
+      }
       const added = await adminService.addVariant(variantModalProductId, {
         ...newVariantData,
         stockQuantity: qty,
@@ -1028,7 +1042,7 @@ export const AdminDashboardPage = () => {
                               )}
                             </h4>
                             <span className="text-[11px] text-[#71717A] block">
-                              Nhập tồn kho (số nguyên không âm) rồi bấm lưu. Xóa biến thể hiện là xóa vật lý.
+                              Nhập tồn kho (số nguyên không âm) rồi bấm lưu. Xóa biến thể tạm khóa khi chưa chốt quy tắc giữ lịch sử đơn.
                             </span>
                           </div>
 
@@ -1116,9 +1130,10 @@ export const AdminDashboardPage = () => {
                                     <button
                                       type="button"
                                       onClick={() => handleOpenDeleteVariantModal(p.id, v)}
-                                      className="p-2 rounded-lg text-[#71717A] hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors cursor-pointer"
-                                      title="Xóa vật lý biến thể"
-                                      aria-label="Xóa vật lý biến thể"
+                                      disabled
+                                      className="p-2 rounded-lg text-[#71717A] border border-transparent opacity-40 cursor-not-allowed"
+                                      title="Tạm khóa xóa biến thể đến khi có quy tắc dữ liệu"
+                                      aria-label="Xóa biến thể tạm khóa"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
@@ -1773,8 +1788,8 @@ export const AdminDashboardPage = () => {
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
                 <span>
                   Biến thể <strong>Size {matchingExistingVariant.sizeName} / {matchingExistingVariant.colorName}</strong>{' '}
-                  đã tồn tại (tồn hiện tại: {matchingExistingVariant.stockQuantity}). Theo hợp đồng
-                  backend hiện tại, gửi trùng sẽ <strong>ghi đè tồn kho, giá phụ và ảnh</strong>.
+                  đã tồn tại (tồn hiện tại: {matchingExistingVariant.stockQuantity}). Tạm khóa tạo trùng vì
+                  backend hiện ghi đè tồn kho, giá phụ và ảnh; đang chờ quy tắc dữ liệu.
                 </span>
               </div>
             )}
@@ -1865,7 +1880,7 @@ export const AdminDashboardPage = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingVariant}
+                  disabled={submittingVariant || Boolean(matchingExistingVariant)}
                   className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#121212] text-white hover:bg-[#C5A880] hover:text-[#121212] text-xs font-semibold uppercase tracking-wider transition-colors shadow-md cursor-pointer disabled:opacity-50"
                 >
                   {submittingVariant && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -1873,7 +1888,7 @@ export const AdminDashboardPage = () => {
                     {submittingVariant
                       ? 'Đang lưu...'
                       : matchingExistingVariant
-                      ? 'Ghi Đè Biến Thể'
+                      ? 'Biến Thể Đã Tồn Tại'
                       : 'Tạo Biến Thể'}
                   </span>
                 </button>
