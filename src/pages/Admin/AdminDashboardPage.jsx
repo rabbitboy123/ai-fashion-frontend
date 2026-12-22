@@ -1413,6 +1413,9 @@ export const AdminDashboardPage = () => {
             )}
 
             <form onSubmit={handleCreateProduct} className="space-y-4 text-xs">
+              <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-800">
+                Theo API hiện tại, khi tạo sản phẩm hệ thống tự thêm biến thể M / Đen Onyx với tồn kho 15. Hãy kiểm tra và chỉnh tồn kho sau khi tạo.
+              </p>
               <div className="space-y-1">
                 <label className="font-semibold text-[#121212]">Tên tác phẩm *</label>
                 <input
