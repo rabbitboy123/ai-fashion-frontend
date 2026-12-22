@@ -242,6 +242,10 @@ export const OrderDetailPage = () => {
                 ? 'bg-[#2A4843]/10 text-[#2A4843] border-[#2A4843]/25'
                 : order.paymentStatus === 'REVIEW_REQUIRED'
                 ? 'bg-orange-50 text-orange-600 border-orange-200'
+                : order.paymentStatus === 'REFUND_REQUIRED'
+                ? 'bg-orange-50 text-orange-600 border-orange-200'
+                : order.paymentStatus === 'REFUNDED'
+                ? 'bg-blue-50 text-blue-600 border-blue-200'
                 : order.status === 'CANCELLED' || order.paymentStatus === 'EXPIRED'
                 ? 'bg-red-50 text-red-600 border-red-200'
                 : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -251,6 +255,10 @@ export const OrderDetailPage = () => {
               <CheckCircle2 className="w-8 h-8" />
             ) : order.paymentStatus === 'REVIEW_REQUIRED' ? (
               <AlertTriangle className="w-8 h-8" />
+            ) : order.paymentStatus === 'REFUND_REQUIRED' ? (
+              <Clock className="w-8 h-8" />
+            ) : order.paymentStatus === 'REFUNDED' ? (
+              <CheckCircle2 className="w-8 h-8" />
             ) : order.status === 'CANCELLED' || order.paymentStatus === 'EXPIRED' ? (
               <AlertCircle className="w-8 h-8" />
             ) : (
@@ -273,6 +281,10 @@ export const OrderDetailPage = () => {
                 ? 'Thanh toán đã được xác nhận'
                 : order.paymentStatus === 'REVIEW_REQUIRED'
                 ? 'Giao dịch đang chờ đối soát'
+                : order.paymentStatus === 'REFUND_REQUIRED'
+                ? 'Đơn cần được xử lý hoàn tiền'
+                : order.paymentStatus === 'REFUNDED'
+                ? 'Đã ghi nhận hoàn tiền'
                 : order.status === 'CANCELLED'
                 ? 'Đơn hàng đã bị hủy'
                 : order.paymentStatus === 'EXPIRED'
@@ -286,6 +298,10 @@ export const OrderDetailPage = () => {
                 ? 'Backend đã xác nhận trạng thái thanh toán PAID cho đơn hàng này.'
                 : order.paymentStatus === 'REVIEW_REQUIRED'
                 ? 'Hệ thống ghi nhận giao dịch nhưng cần kiểm tra thủ công (ví dụ lệch số tiền). Vui lòng liên hệ cửa hàng để được hỗ trợ đối soát.'
+                : order.paymentStatus === 'REFUND_REQUIRED'
+                ? 'Đơn đang chờ nhân viên xử lý hoàn tiền. Trạng thái này chưa xác nhận tiền đã được chuyển trả.'
+                : order.paymentStatus === 'REFUNDED'
+                ? `Hệ thống đã ghi nhận tham chiếu hoàn tiền${order.refundReference ? ` ${order.refundReference}` : ''}${order.refundedAt ? ` vào ${formatDate(order.refundedAt)}` : ''}. Vui lòng liên hệ cửa hàng nếu cần xác nhận giao dịch ngân hàng.`
                 : isPendingBankTransfer
                 ? 'Đơn hàng CHƯA được xác nhận thanh toán. Trạng thái chỉ chuyển sang PAID khi backend xác nhận giao dịch chuyển khoản hợp lệ.'
                 : order.paymentMethod === 'COD' && !paid

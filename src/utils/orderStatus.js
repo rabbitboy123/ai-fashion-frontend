@@ -28,6 +28,11 @@ export const getOrderStatusMeta = (status) => {
         label: 'Đã hủy',
         className: 'bg-red-50 text-red-700 border-red-200',
       };
+    case 'REFUND_REQUIRED':
+      return {
+        label: 'Chờ hoàn tiền',
+        className: 'bg-orange-50 text-orange-700 border-orange-200',
+      };
     case 'PENDING':
     default:
       return {
@@ -44,6 +49,18 @@ export const getPaymentStatusMeta = (paymentStatus) => {
         label: 'Đã xác nhận thanh toán (PAID)',
         shortLabel: 'PAID · Đã thanh toán',
         className: 'bg-[#2A4843]/15 text-[#2A4843] border-[#2A4843]/30',
+      };
+    case 'REFUND_REQUIRED':
+      return {
+        label: 'Cần hoàn tiền (chưa xác nhận đã hoàn)',
+        shortLabel: 'Cần hoàn tiền',
+        className: 'bg-orange-50 text-orange-700 border-orange-200',
+      };
+    case 'REFUNDED':
+      return {
+        label: 'Đã ghi nhận hoàn tiền',
+        shortLabel: 'Đã ghi nhận hoàn tiền',
+        className: 'bg-blue-50 text-blue-700 border-blue-200',
       };
     case 'REVIEW_REQUIRED':
       return {
