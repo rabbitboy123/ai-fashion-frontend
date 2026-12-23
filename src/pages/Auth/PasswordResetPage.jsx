@@ -16,6 +16,7 @@ import {
 import authService from '@/services/authService';
 
 const RESEND_COOLDOWN_SECONDS = 60;
+const CODE_VALIDITY_MS = 10 * 60 * 1000;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const inputClass =
@@ -49,14 +50,15 @@ export default function PasswordResetPage() {
   const normalizedEmail = email.trim().toLowerCase();
   const lastSentAt = lastRequestedByEmail[normalizedEmail];
   const cooldownSeconds = getRemainingSeconds(lastSentAt, nowMs);
+  const codeMayBeExpired = Boolean(lastSentAt && nowMs - lastSentAt >= CODE_VALIDITY_MS);
 
   useEffect(() => {
-    if (cooldownSeconds <= 0) return undefined;
+    if (step !== 'verify' || !lastSentAt || codeMayBeExpired) return undefined;
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [cooldownSeconds]);
+  }, [step, lastSentAt, codeMayBeExpired]);
 
   const sendResetRequest = async ({ isResend = false } = {}) => {
     setError('');
@@ -87,17 +89,18 @@ export default function PasswordResetPage() {
       const sentAt = Date.now();
       setLastRequestedByEmail((prev) => ({ ...prev, [key]: sentAt }));
       setNowMs(sentAt);
+      setCode('');
       setStep('verify');
       setMessage(
-        result?.message ||
-          (isResend
-            ? 'Yêu cầu gửi lại đã được tiếp nhận. Nếu email tồn tại trong hệ thống, mã xác minh sẽ được gửi đến hộp thư của bạn.'
-            : 'Nếu email tồn tại trong hệ thống, mã xác minh 6 chữ số sẽ được gửi đến hộp thư của bạn.')
+        isResend
+          ? 'Yêu cầu gửi lại đã được tiếp nhận. Nếu email tồn tại trong hệ thống, mã mới sẽ được gửi đến hộp thư của bạn.'
+          : result?.message ||
+            'Nếu email tồn tại trong hệ thống, mã xác minh 6 chữ số sẽ được gửi đến hộp thư của bạn.'
       );
     } catch (e) {
       setError(
         e?.response?.data?.message ||
-          'Không thể gửi yêu cầu lúc này. Vui lòng thử lại sau.'
+          'Không thể kết nối máy chủ để gửi yêu cầu. Vui lòng thử lại sau.'
       );
     } finally {
       setLoadingRequest(false);
@@ -157,7 +160,9 @@ export default function PasswordResetPage() {
     } catch (e) {
       setError(
         e?.response?.data?.message ||
-          'Mã xác minh không hợp lệ, đã hết hạn hoặc vượt quá 5 lần nhập sai.'
+          (e?.response
+            ? 'Mã xác minh không hợp lệ, đã hết hạn hoặc vượt quá 5 lần nhập sai.'
+            : 'Không thể kết nối máy chủ. Mật khẩu chưa được xác nhận thay đổi; vui lòng thử lại.')
       );
     } finally {
       setLoadingReset(false);
@@ -254,6 +259,11 @@ export default function PasswordResetPage() {
           </form>
         ) : (
           <form onSubmit={handleResetSubmit} className="space-y-4">
+            {codeMayBeExpired && (
+              <p role="status" className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs">
+                Đã hơn 10 phút kể từ yêu cầu gần nhất. Mã có thể đã hết hạn; hãy gửi lại mã trước khi đặt mật khẩu mới.
+              </p>
+            )}
             <div className="p-3 rounded-xl bg-[#FAFAFA] border border-[#E4E4E7] flex items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
                 <span className="text-[#71717A] block text-[10px] uppercase tracking-wider">
@@ -265,6 +275,9 @@ export default function PasswordResetPage() {
                 type="button"
                 onClick={() => {
                   setStep('request');
+                  setCode('');
+                  setNewPassword('');
+                  setConfirmPassword('');
                   setError('');
                   setMessage('');
                 }}
