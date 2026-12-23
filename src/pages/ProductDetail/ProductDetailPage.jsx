@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, ShoppingBag, ShieldCheck, Truck, Sparkles, Check, AlertCircle } from 'lucide-react';
 import { productService } from '@/services/productService';
-import { MOCK_PRODUCTS } from '@/data/mockProducts';
 import { formatCurrency } from '@/utils/formatCurrency';
 import Spinner from '@/components/common/Spinner/Spinner';
 import Badge from '@/components/common/Badge/Badge';
@@ -21,47 +20,42 @@ export const ProductDetailPage = () => {
   const [isAdding, setIsAdding] = useState(false);
   const [addedNotice, setAddedNotice] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    let active = true;
     const fetchProduct = async () => {
       try {
         setLoading(true);
-        let data = null;
-        try {
-          const res = await productService.getProductById(id);
-          data = res?.data || res;
-        } catch {
-          // Fallback mock product
-          const mock = MOCK_PRODUCTS.find((p) => p.id === Number(id)) || MOCK_PRODUCTS[0];
-          data = {
-            ...mock,
-            description:
-              mock.description ||
-              'Tác phẩm may đo được chế tác thủ công tinh xảo từ chất liệu cao cấp, đường may tỉ mỉ và cấu trúc chuẩn mực tôn vinh vóc dáng thanh lịch của quý khách.',
-            variants: mock.variants || [
-              { id: 101, sizeName: 'S', colorName: 'Đen Onyx', stockQuantity: 15, additionalPrice: 0 },
-              { id: 102, sizeName: 'M', colorName: 'Đen Onyx', stockQuantity: 25, additionalPrice: 0 },
-              { id: 103, sizeName: 'L', colorName: 'Đen Onyx', stockQuantity: 10, additionalPrice: 50000 },
-              { id: 104, sizeName: 'XL', colorName: 'Đen Onyx', stockQuantity: 0, additionalPrice: 50000 },
-            ],
-          };
+        setLoadError(null);
+        setProduct(null);
+        setSelectedVariant(null);
+        const res = await productService.getProductById(id);
+        const data = res?.data || res;
+        if (!data || String(data.id) !== String(id)) {
+          throw new Error('Máy chủ trả về sản phẩm không hợp lệ.');
         }
+        if (!active) return;
         setProduct(data);
         if (data?.variants && data.variants.length > 0) {
           const firstInStock = data.variants.find((v) => v.stockQuantity > 0);
           setSelectedVariant(firstInStock || data.variants[0]);
         }
       } catch (err) {
+        if (!active) return;
         console.error('Lỗi khi tải chi tiết sản phẩm:', err);
+        setLoadError(err?.response?.status === 404 ? 'notFound' : 'unavailable');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     if (id) {
       fetchProduct();
     }
-  }, [id]);
+    return () => { active = false; };
+  }, [id, retryCount]);
 
   const handleAddToCart = async () => {
     if (!selectedVariant || selectedVariant.stockQuantity <= 0 || isAdding) return;
@@ -91,7 +85,14 @@ export const ProductDetailPage = () => {
   if (!product) {
     return (
       <div className="text-center py-20">
-        <h2 className="text-xl font-serif text-[#121212] mb-2">Không tìm thấy tác phẩm</h2>
+        <h2 className="text-xl font-serif text-[#121212] mb-2">
+          {loadError === 'notFound' ? 'Không tìm thấy sản phẩm' : 'Không thể tải sản phẩm'}
+        </h2>
+        {loadError !== 'notFound' && (
+          <button type="button" onClick={() => setRetryCount((count) => count + 1)} className="mb-4 text-sm text-[#8F7249] underline cursor-pointer">
+            Thử tải lại
+          </button>
+        )}
         <Link to="/products" className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#121212] text-white text-xs font-semibold uppercase tracking-wider">
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Quay lại bộ sưu tập</span>
