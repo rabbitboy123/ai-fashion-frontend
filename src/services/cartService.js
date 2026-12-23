@@ -4,6 +4,14 @@ import { tokenStorage } from '@/utils/tokenStorage';
 
 const LOCAL_CART_KEY = 'bespoke_vault_cart';
 
+const requireServerCart = (response) => {
+  const cart = response.data?.data !== undefined ? response.data.data : response.data;
+  if (!cart || !Array.isArray(cart.items)) {
+    throw new Error('Máy chủ trả về giỏ hàng không hợp lệ.');
+  }
+  return cart;
+};
+
 const getLocalCart = () => {
   try {
     const raw = localStorage.getItem(LOCAL_CART_KEY);
@@ -29,25 +37,15 @@ const saveLocalCart = (cart) => {
 };
 
 export const cartService = {
-  /**
-   * Lấy giỏ hàng của người dùng hiện tại
-   * Ưu tiên Backend API nếu đã đăng nhập và server sẵn sàng;
-   * Tự động fallback sang LocalStorage nếu chưa đăng nhập hoặc Backend chưa triển khai endpoint / lỗi 500.
-   */
+  /** Giỏ khách chưa đăng nhập nằm cục bộ; giỏ đã đăng nhập phải lấy từ API. */
   getCart: async () => {
     const token = tokenStorage.getToken();
     if (!token) {
       return getLocalCart();
     }
 
-    try {
-      const response = await apiInstance.get(API_ENDPOINTS.CART.GET);
-      const data = response.data?.data !== undefined ? response.data.data : response.data;
-      return data || getLocalCart();
-    } catch {
-      // Backend chưa có controller / 500 / 404 / 401: Fallback êm dịu sang giỏ hàng cục bộ
-      return getLocalCart();
-    }
+    const response = await apiInstance.get(API_ENDPOINTS.CART.GET);
+    return requireServerCart(response);
   },
 
   /**
@@ -56,18 +54,11 @@ export const cartService = {
   addToCart: async (productVariantId, quantity = 1, fallbackItemData = {}) => {
     const token = tokenStorage.getToken();
     if (token) {
-      try {
-        const response = await apiInstance.post(API_ENDPOINTS.CART.ADD_ITEM, {
-          productVariantId,
-          quantity,
-        });
-        return response.data?.data || response.data;
-      } catch (err) {
-        if (err.response?.data?.message) {
-          throw err;
-        }
-        // Fallback sang lưu cục bộ
-      }
+      const response = await apiInstance.post(API_ENDPOINTS.CART.ADD_ITEM, {
+        productVariantId,
+        quantity,
+      });
+      return requireServerCart(response);
     }
 
     const local = getLocalCart();
@@ -100,14 +91,10 @@ export const cartService = {
   updateCartItem: async (cartItemId, quantity) => {
     const token = tokenStorage.getToken();
     if (token) {
-      try {
-        const response = await apiInstance.put(API_ENDPOINTS.CART.UPDATE_ITEM(cartItemId), {
-          quantity,
-        });
-        return response.data?.data || response.data;
-      } catch {
-        // Fallback sang cục bộ
-      }
+      const response = await apiInstance.put(API_ENDPOINTS.CART.UPDATE_ITEM(cartItemId), {
+        quantity,
+      });
+      return requireServerCart(response);
     }
 
     const local = getLocalCart();
@@ -126,12 +113,8 @@ export const cartService = {
   removeCartItem: async (cartItemId) => {
     const token = tokenStorage.getToken();
     if (token) {
-      try {
-        const response = await apiInstance.delete(API_ENDPOINTS.CART.REMOVE_ITEM(cartItemId));
-        return response.data?.data || response.data;
-      } catch {
-        // Fallback sang cục bộ
-      }
+      const response = await apiInstance.delete(API_ENDPOINTS.CART.REMOVE_ITEM(cartItemId));
+      return requireServerCart(response);
     }
 
     const local = getLocalCart();
@@ -147,11 +130,7 @@ export const cartService = {
   clearCart: async () => {
     const token = tokenStorage.getToken();
     if (token) {
-      try {
-        await apiInstance.delete(API_ENDPOINTS.CART.CLEAR);
-      } catch {
-        // Ignored
-      }
+      await apiInstance.delete(API_ENDPOINTS.CART.CLEAR);
     }
 
     const empty = { items: [], totalQuantity: 0, totalAmount: 0 };

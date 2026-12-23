@@ -54,6 +54,9 @@ export const CartProvider = ({ children }) => {
         }
       } catch (err) {
         console.warn('Lỗi khi đồng bộ giỏ hàng ban đầu:', err);
+        if (isMounted) {
+          setError(err?.response?.data?.message || 'Không thể tải giỏ hàng từ máy chủ. Vui lòng thử lại.');
+        }
       }
     };
 
@@ -123,30 +126,11 @@ export const CartProvider = ({ children }) => {
     [refreshCart]
   );
 
-  /**
-   * Cập nhật số lượng của một mục (Optimistic Update 0ms)
-   */
+  /** Chỉ hiển thị số lượng mới sau khi API xác nhận. */
   const updateQuantity = useCallback(
     async (itemId, quantity) => {
       if (quantity < 1) return;
-
-      let previousCart;
-      setCart((prev) => {
-        previousCart = prev;
-        const newItems = prev.items.map((item) => {
-          if (item.id === itemId || item.variantId === itemId || item.productVariantId === itemId) {
-            return { ...item, quantity };
-          }
-          return item;
-        });
-        const totalQuantity = newItems.reduce((sum, i) => sum + (i.quantity || 0), 0);
-        const totalAmount = newItems.reduce(
-          (sum, i) => sum + (i.unitPrice || 0) * (i.quantity || 0),
-          0
-        );
-        return { items: newItems, totalQuantity, totalAmount };
-      });
-
+      setError(null);
       try {
         const updated = await cartService.updateCartItem(itemId, quantity);
         if (updated && updated.items) {
@@ -160,33 +144,16 @@ export const CartProvider = ({ children }) => {
         }
       } catch (err) {
         console.error('Lỗi khi cập nhật số lượng:', err);
-        if (previousCart) {
-          setCart(previousCart);
-        }
+        setError(err?.response?.data?.message || 'Không thể cập nhật số lượng. Vui lòng thử lại.');
       }
     },
     []
   );
 
-  /**
-   * Xóa một mục khỏi giỏ hàng (Optimistic Update 0ms)
-   */
+  /** Chỉ xóa khỏi giao diện sau khi API xác nhận. */
   const removeFromCart = useCallback(
     async (itemId) => {
-      let previousCart;
-      setCart((prev) => {
-        previousCart = prev;
-        const newItems = prev.items.filter(
-          (item) => item.id !== itemId && item.variantId !== itemId && item.productVariantId !== itemId
-        );
-        const totalQuantity = newItems.reduce((sum, i) => sum + (i.quantity || 0), 0);
-        const totalAmount = newItems.reduce(
-          (sum, i) => sum + (i.unitPrice || 0) * (i.quantity || 0),
-          0
-        );
-        return { items: newItems, totalQuantity, totalAmount };
-      });
-
+      setError(null);
       try {
         const updated = await cartService.removeCartItem(itemId);
         if (updated && updated.items) {
@@ -200,9 +167,7 @@ export const CartProvider = ({ children }) => {
         }
       } catch (err) {
         console.error('Lỗi khi xóa khỏi giỏ hàng:', err);
-        if (previousCart) {
-          setCart(previousCart);
-        }
+        setError(err?.response?.data?.message || 'Không thể xóa sản phẩm. Vui lòng thử lại.');
       }
     },
     []
@@ -213,11 +178,13 @@ export const CartProvider = ({ children }) => {
    */
   const clearCart = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       await cartService.clearCart();
       setCart({ items: [], totalQuantity: 0, totalAmount: 0 });
     } catch (err) {
       console.error('Lỗi khi dọn giỏ hàng:', err);
+      setError(err?.response?.data?.message || 'Không thể xóa giỏ hàng. Vui lòng thử lại.');
     } finally {
       setLoading(false);
     }

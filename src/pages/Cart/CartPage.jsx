@@ -16,13 +16,20 @@ import { formatCurrency } from '@/utils/formatCurrency';
 
 export const CartPage = () => {
   const { isAuthenticated } = useAuth();
-  const { items, totalAmount, totalQuantity, updateQuantity, removeFromCart, clearCart } =
+  const { items, totalAmount, totalQuantity, error, refreshCart, updateQuantity, removeFromCart, clearCart } =
     useCart();
+
+  const errorNotice = error && (
+    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      {error} <button type="button" onClick={refreshCart} className="ml-2 underline">Tải lại giỏ hàng</button>
+    </div>
+  );
 
   // Khi giỏ hàng trống: Hiển thị Bệ Hologram 3D Vault
   if (!items || items.length === 0) {
     return (
       <div className="max-w-4xl mx-auto py-8 sm:py-12 space-y-8">
+        {errorNotice}
         {/* Page Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white border border-[#C5A880]/30 text-[#C5A880] text-[10px] font-semibold tracking-[0.22em] uppercase shadow-xs">
@@ -72,6 +79,7 @@ export const CartPage = () => {
   // Khi giỏ hàng có tác phẩm: Giao diện 2 cột Haute Couture
   return (
     <div className="max-w-6xl mx-auto py-8 sm:py-12 space-y-8">
+      {errorNotice}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E4E4E7]">
         <div className="space-y-2">
