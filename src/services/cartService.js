@@ -37,6 +37,8 @@ const saveLocalCart = (cart) => {
 };
 
 export const cartService = {
+  getGuestCart: () => getLocalCart(),
+
   /** Giỏ khách chưa đăng nhập nằm cục bộ; giỏ đã đăng nhập phải lấy từ API. */
   getCart: async () => {
     const token = tokenStorage.getToken();

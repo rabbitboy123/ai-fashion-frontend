@@ -5,7 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 const CartContext = createContext(null);
 
 export const CartProvider = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [cart, setCart] = useState({ items: [], totalQuantity: 0, totalAmount: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -31,10 +31,12 @@ export const CartProvider = ({ children }) => {
   useEffect(() => {
     let isMounted = true;
 
+    if (authLoading) return;
+
     if (!isAuthenticated) {
       queueMicrotask(() => {
         if (isMounted) {
-          setCart({ items: [], totalQuantity: 0, totalAmount: 0 });
+          setCart(cartService.getGuestCart());
         }
       });
       return;
@@ -74,7 +76,7 @@ export const CartProvider = ({ children }) => {
       isMounted = false;
       window.removeEventListener('bespoke_logout', handleLogout);
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, authLoading]);
 
   /**
    * Thêm sản phẩm biến thể vào giỏ
