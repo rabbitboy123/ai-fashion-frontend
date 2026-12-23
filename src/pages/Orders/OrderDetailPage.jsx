@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -38,6 +38,10 @@ const formatRemaining = (expiresAt, nowMs) => {
 
 export const OrderDetailPage = () => {
   const { id } = useParams();
+  return <OrderDetailContent key={id} id={id} />;
+};
+
+const OrderDetailContent = ({ id }) => {
   const location = useLocation();
   const seedOrder =
     location.state?.order && String(location.state.order.id) === String(id)
@@ -50,21 +54,31 @@ export const OrderDetailPage = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [pollWarning, setPollWarning] = useState('');
+  const [verified, setVerified] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const requestIdRef = useRef(0);
 
   const fetchOrder = useCallback(
     async ({ silent = false } = {}) => {
+      const requestId = ++requestIdRef.current;
       if (!silent) {
         setRefreshing(true);
         setError('');
       }
       try {
         const latest = await orderService.getOrderById(id);
+        if (requestId !== requestIdRef.current) return;
+        if (String(latest?.id) !== String(id)) {
+          throw new Error('Máy chủ trả về chi tiết của đơn hàng khác.');
+        }
         setOrder(latest);
+        setVerified(true);
         setPollWarning('');
         setError('');
       } catch (err) {
+        if (requestId !== requestIdRef.current) return;
+        setVerified(false);
         const message =
           err?.response?.data?.message ||
           err?.message ||
@@ -75,8 +89,8 @@ export const OrderDetailPage = () => {
           setError(message);
         }
       } finally {
-        if (!silent) {
-          setRefreshing(false);
+        if (requestId === requestIdRef.current) {
+          if (!silent) setRefreshing(false);
           setLoading(false);
         }
       }
@@ -87,16 +101,22 @@ export const OrderDetailPage = () => {
   // Always refresh from backend API on mount / id change (and after reload)
   useEffect(() => {
     let isMounted = true;
+    const requestId = ++requestIdRef.current;
     const init = async () => {
       try {
         const latest = await orderService.getOrderById(id);
-        if (isMounted) {
+        if (isMounted && requestId === requestIdRef.current) {
+          if (String(latest?.id) !== String(id)) {
+            throw new Error('Máy chủ trả về chi tiết của đơn hàng khác.');
+          }
           setOrder(latest);
+          setVerified(true);
           setError('');
           setPollWarning('');
         }
       } catch (err) {
-        if (isMounted) {
+        if (isMounted && requestId === requestIdRef.current) {
+          setVerified(false);
           const message =
             err?.response?.data?.message ||
             err?.message ||
@@ -110,12 +130,13 @@ export const OrderDetailPage = () => {
           }
         }
       } finally {
-        if (isMounted) setLoading(false);
+        if (isMounted && requestId === requestIdRef.current) setLoading(false);
       }
     };
     init();
     return () => {
       isMounted = false;
+      requestIdRef.current += 1;
     };
   }, [id, seedOrder]);
 
@@ -206,10 +227,16 @@ export const OrderDetailPage = () => {
   const statusMeta = getOrderStatusMeta(order.status);
   const paymentMeta = getPaymentStatusMeta(order.paymentStatus);
   const paid = isPaymentConfirmed(order);
-  const showQr = shouldShowPaymentQr(order);
   const remaining = isPendingBankTransfer
     ? formatRemaining(order.paymentExpiresAt, nowMs)
     : null;
+  const canPay =
+    isPendingBankTransfer &&
+    order.status !== 'CANCELLED' &&
+    verified &&
+    remaining !== null &&
+    remaining !== 'expired';
+  const showQr = canPay && shouldShowPaymentQr(order, nowMs, verified);
 
   return (
     <main className="max-w-3xl mx-auto py-8 sm:py-12 space-y-6">
@@ -271,7 +298,7 @@ export const OrderDetailPage = () => {
               {paid
                 ? 'Đã xác nhận thanh toán'
                 : isPendingBankTransfer
-                ? 'Đơn đã tạo — Chờ thanh toán'
+                ? canPay ? 'Đơn đã tạo — Chờ thanh toán' : 'Chưa thể tiếp tục thanh toán'
                 : justCreated
                 ? 'Đơn hàng đã được khởi tạo'
                 : 'Chi tiết đơn hàng'}
@@ -280,7 +307,9 @@ export const OrderDetailPage = () => {
               {paid
                 ? 'Thanh toán đã được xác nhận'
                 : order.paymentStatus === 'REVIEW_REQUIRED'
-                ? 'Giao dịch đang chờ đối soát'
+                ? order.status === 'CANCELLED'
+                  ? 'Đơn đã hủy — giao dịch chờ đối soát'
+                  : 'Giao dịch đang chờ đối soát'
                 : order.paymentStatus === 'REFUND_REQUIRED'
                 ? 'Đơn cần được xử lý hoàn tiền'
                 : order.paymentStatus === 'REFUNDED'
@@ -290,20 +319,22 @@ export const OrderDetailPage = () => {
                 : order.paymentStatus === 'EXPIRED'
                 ? 'Hết hạn thanh toán'
                 : isPendingBankTransfer
-                ? 'Vui lòng hoàn tất chuyển khoản'
+                ? canPay ? 'Vui lòng hoàn tất chuyển khoản' : 'Tạm dừng chuyển khoản'
                 : 'Đơn hàng COD đã được khởi tạo'}
             </h1>
             <p className="text-xs text-[#71717A] max-w-lg mx-auto leading-relaxed">
               {paid
                 ? 'Backend đã xác nhận trạng thái thanh toán PAID cho đơn hàng này.'
                 : order.paymentStatus === 'REVIEW_REQUIRED'
-                ? 'Hệ thống ghi nhận giao dịch nhưng cần kiểm tra thủ công (ví dụ lệch số tiền). Vui lòng liên hệ cửa hàng để được hỗ trợ đối soát.'
+                ? `Hệ thống ghi nhận giao dịch nhưng cần kiểm tra thủ công (ví dụ lệch số tiền).${order.status === 'CANCELLED' ? ' Đơn đã bị hủy; giao dịch vẫn được giữ để đối soát hoặc hoàn tiền thủ công.' : ''} Vui lòng liên hệ cửa hàng để được hỗ trợ.`
                 : order.paymentStatus === 'REFUND_REQUIRED'
                 ? 'Đơn đang chờ nhân viên xử lý hoàn tiền. Trạng thái này chưa xác nhận tiền đã được chuyển trả.'
                 : order.paymentStatus === 'REFUNDED'
                 ? `Hệ thống đã ghi nhận tham chiếu hoàn tiền${order.refundReference ? ` ${order.refundReference}` : ''}${order.refundedAt ? ` vào ${formatDate(order.refundedAt)}` : ''}. Vui lòng liên hệ cửa hàng nếu cần xác nhận giao dịch ngân hàng.`
                 : isPendingBankTransfer
-                ? 'Đơn hàng CHƯA được xác nhận thanh toán. Trạng thái chỉ chuyển sang PAID khi backend xác nhận giao dịch chuyển khoản hợp lệ.'
+                ? canPay
+                  ? 'Đơn hàng CHƯA được xác nhận thanh toán. Trạng thái chỉ chuyển sang PAID khi backend xác nhận giao dịch chuyển khoản hợp lệ.'
+                  : 'Chưa thể tiếp tục chuyển khoản bằng mã này. Vui lòng kiểm tra lại trạng thái đơn hoặc liên hệ cửa hàng.'
                 : order.paymentMethod === 'COD' && !paid
                 ? 'Bạn sẽ thanh toán khi nhận hàng. Hệ thống giữ trạng thái thanh toán PENDING cho đến khi xác nhận thu tiền.'
                 : 'Xem trạng thái mới nhất của đơn hàng từ hệ thống bên dưới.'}
@@ -344,7 +375,9 @@ export const OrderDetailPage = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-[#C5A880]" />
-                <h2 className="font-serif text-lg text-[#121212]">Thông tin chuyển khoản VietQR</h2>
+                <h2 className="font-serif text-lg text-[#121212]">
+                  {canPay ? 'Thông tin chuyển khoản VietQR' : 'Chưa thể tiếp tục chuyển khoản'}
+                </h2>
               </div>
               {remaining && remaining !== 'expired' && (
                 <span className="px-2.5 py-1 rounded-full bg-white border border-amber-300 text-amber-800 text-[11px] font-mono font-bold">
@@ -358,7 +391,13 @@ export const OrderDetailPage = () => {
               )}
             </div>
 
-            {showQr ? (
+            {!canPay ? (
+              <p className="text-xs text-amber-800 bg-white border border-amber-200 rounded-xl p-3">
+                {remaining === 'expired'
+                  ? 'Mã chuyển khoản đã hết hạn. Không chuyển tiền theo mã cũ; vui lòng kiểm tra lại trạng thái hoặc liên hệ cửa hàng.'
+                  : 'Chưa xác minh được trạng thái thanh toán mới nhất. Tạm thời không chuyển khoản; vui lòng kiểm tra lại hoặc liên hệ cửa hàng.'}
+              </p>
+            ) : showQr ? (
               <div className="flex justify-center">
                 <img
                   src={order.paymentQrUrl}
@@ -372,7 +411,7 @@ export const OrderDetailPage = () => {
               </p>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {canPay && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-white rounded-xl border border-[#E4E4E7] p-3 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <span className="text-[10px] uppercase tracking-wider text-[#71717A] block">
@@ -402,7 +441,7 @@ export const OrderDetailPage = () => {
                   {formatCurrency(order.totalAmount || 0)}
                 </strong>
               </div>
-            </div>
+            </div>}
 
             {order.paymentExpiresAt && (
               <p className="text-[11px] text-[#71717A] text-center">
@@ -438,7 +477,7 @@ export const OrderDetailPage = () => {
               {order.shippingAddress}
             </span>
           </div>
-          {order.paymentReference && (
+          {order.paymentReference && (!isPendingBankTransfer || canPay) && (
             <div className="flex flex-wrap justify-between gap-2">
               <span className="text-[#71717A]">Mã tham chiếu thanh toán</span>
               <span className="font-mono font-semibold text-[#121212]">
