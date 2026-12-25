@@ -24,6 +24,19 @@ const requireEntity = (response, label, expectedId) => {
 };
 
 export const adminService = {
+  getCustomers: async ({ query = '', page = 0, size = 20 } = {}) => {
+    const response = await apiInstance.get('/admin/customers', { params: { query, page, size } });
+    const data = response.data?.data;
+    if (!data || !Array.isArray(data.content) || typeof data.totalElements !== 'number') {
+      throw new Error('Máy chủ trả về danh sách khách hàng không hợp lệ.');
+    }
+    return data;
+  },
+
+  getCustomerById: async (id) => {
+    const response = await apiInstance.get(`/admin/customers/${id}`);
+    return requireEntity(response, 'khách hàng', id);
+  },
   /**
    * Lấy danh sách toàn bộ sản phẩm kèm đầy đủ biến thể thật từ Backend Neon Database
    */

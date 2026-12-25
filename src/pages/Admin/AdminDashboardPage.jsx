@@ -27,6 +27,8 @@ import { categoryService } from '@/services/categoryService';
 import { formatCurrency } from '@/utils/formatCurrency';
 import Spinner from '@/components/common/Spinner/Spinner';
 import ImageUploader from '@/components/admin/ImageUploader';
+import AdminShell from '@/components/admin/AdminShell';
+import AdminCustomersPanel from '@/components/admin/AdminCustomersPanel';
 
 const LUXURY_FALLBACK_IMG =
   'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=600&auto=format&fit=crop';
@@ -68,7 +70,7 @@ const getPaymentStatusStyle = (status) => {
 };
 
 export const AdminDashboardPage = () => {
-  const [activeTab, setActiveTab] = useState('inventory'); // 'inventory' | 'orders'
+  const [activeTab, setActiveTab] = useState('inventory');
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [paymentReconciliation, setPaymentReconciliation] = useState([]);
@@ -714,7 +716,8 @@ export const AdminDashboardPage = () => {
   }
 
   return (
-    <div className="max-w-7xl mx-auto py-8 sm:py-12 space-y-6 sm:space-y-8 animate-fadeIn">
+    <AdminShell activeSection={activeTab} onSectionChange={setActiveTab}>
+    <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 animate-fadeIn sm:space-y-8 sm:px-6 sm:py-12">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E4E4E7]">
         <div className="space-y-1">
@@ -726,7 +729,10 @@ export const AdminDashboardPage = () => {
             Quản Trị Hệ Thống May Đo
           </h1>
           <p className="text-xs text-[#71717A] font-light">
-            Thêm, sửa, ẩn tác phẩm (INACTIVE); quản lý biến thể, tồn kho và điều phối trạng thái đơn hàng.
+            {activeTab === 'inventory' && 'Thêm, sửa, ẩn tác phẩm; quản lý biến thể và tồn kho.'}
+            {activeTab === 'orders' && 'Theo dõi đơn hàng, cập nhật trạng thái và ghi nhận hoàn tiền thủ công.'}
+            {activeTab === 'customers' && 'Tra cứu khách đã đăng ký và xem lịch sử đơn hàng.'}
+            {activeTab === 'payments' && 'Theo dõi giao dịch chuyển khoản cần đối soát.'}
           </p>
         </div>
 
@@ -747,7 +753,7 @@ export const AdminDashboardPage = () => {
             <span>Xem Gian Hàng</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
-          <button
+          {activeTab === 'inventory' && <button
             type="button"
             onClick={handleOpenAddModal}
             disabled={categories.length === 0}
@@ -755,7 +761,7 @@ export const AdminDashboardPage = () => {
           >
             <Plus className="w-4 h-4" />
             <span>Thêm Tác Phẩm</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -868,32 +874,7 @@ export const AdminDashboardPage = () => {
         </div>
       </div>
 
-      {/* Tabs Switcher */}
-      <div className="flex items-center gap-2 sm:gap-3 border-b border-[#E4E4E7] pb-2 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setActiveTab('inventory')}
-          className={`px-4 sm:px-6 py-2.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            activeTab === 'inventory'
-              ? 'bg-[#121212] text-white shadow-sm'
-              : 'text-[#71717A] hover:text-[#121212] hover:bg-white'
-          }`}
-        >
-          Kho Tác Phẩm & Biến Thể ({products.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('orders')}
-          className={`px-4 sm:px-6 py-2.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-            activeTab === 'orders'
-              ? 'bg-[#121212] text-white shadow-sm'
-              : 'text-[#71717A] hover:text-[#121212] hover:bg-white'
-          }`}
-        >
-          Đơn Hàng & Đối Soát ({orders.length})
-        </button>
-      </div>
+      {activeTab === 'customers' && <AdminCustomersPanel />}
 
       {/* TAB 1: KHO HÀNG & QUẢN LÝ BIẾN THỂ SIZE / MÀU */}
       {activeTab === 'inventory' && (
@@ -1167,7 +1148,7 @@ export const AdminDashboardPage = () => {
         </div>
       )}
 
-      {/* TAB 2: QUẢN LÝ ĐƠN HÀNG & ĐỐI SOÁT */}
+      {/* TAB 2: QUẢN LÝ ĐƠN HÀNG */}
       {activeTab === 'orders' && (
         <div className="space-y-6">
           <div className="rounded-3xl bg-white border border-[#E4E4E7] overflow-hidden shadow-xs divide-y divide-[#E4E4E7]">
@@ -1325,8 +1306,11 @@ export const AdminDashboardPage = () => {
               })
             )}
           </div>
+        </div>
+      )}
 
-          {/* Reconciliation Section (Read-only per AFS-001/AFS-005) */}
+      {activeTab === 'payments' && (
+          /* Reconciliation Section (Read-only per AFS-001/AFS-005) */
           <section className="rounded-3xl bg-white border border-[#E4E4E7] overflow-hidden shadow-xs">
             <div className="p-5 border-b border-[#E4E4E7]">
               <h2 className="font-serif text-lg text-[#121212]">
@@ -1381,7 +1365,6 @@ export const AdminDashboardPage = () => {
               </div>
             )}
           </section>
-        </div>
       )}
 
       {/* MODAL THÊM TÁC PHẨM MỚI */}
@@ -1999,6 +1982,7 @@ export const AdminDashboardPage = () => {
         </div>
       )}
     </div>
+    </AdminShell>
   );
 };
 
