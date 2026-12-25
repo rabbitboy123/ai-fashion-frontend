@@ -19,19 +19,30 @@ export default function AdminCustomersPanel() {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
+  const [listError, setListError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let current = true;
     adminService.getCustomers({ query, page, size: 20 })
-      .then((data) => { if (current) { setResult(data); setError(''); } })
-      .catch((err) => { if (current) setError(err?.response?.data?.message || 'Không thể tải danh sách khách hàng.'); })
+      .then((data) => { if (current) { setResult(data); setListError(''); } })
+      .catch((err) => { if (current) { setResult(null); setListError(err?.response?.data?.message || 'Không thể tải danh sách khách hàng.'); } })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [query, page]);
+  }, [query, page, reloadKey]);
 
   const search = (event) => {
     event.preventDefault();
-    if (page !== 0 || query !== searchInput.trim()) setLoading(true);
+    if (page !== 0 || query !== searchInput.trim()) {
+      setLoading(true);
+      setResult(null);
+      setListError('');
+    } else if (listError) {
+      setLoading(true);
+      setResult(null);
+      setListError('');
+      setReloadKey((current) => current + 1);
+    }
     setSelected(null);
     setPage(0);
     setQuery(searchInput.trim());
@@ -57,7 +68,7 @@ export default function AdminCustomersPanel() {
           <h2 className="font-serif text-2xl text-[#121212]">Khách hàng đã đăng ký</h2>
           <p className="text-sm text-[#71717A]">Tìm theo tên hoặc email, xem số đơn và lịch sử mua hàng.</p>
         </div>
-        <span className="text-sm text-[#71717A]">{result?.totalElements ?? 0} khách hàng</span>
+        {result && !listError && <span className="text-sm text-[#71717A]">{result.totalElements} khách hàng</span>}
       </div>
 
       <form onSubmit={search} className="flex max-w-lg gap-2">
@@ -66,9 +77,13 @@ export default function AdminCustomersPanel() {
         <Button type="submit" disabled={loading}><Search className="size-4" /> Tìm</Button>
       </form>
 
+      {listError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <AlertCircle className="size-4 shrink-0" /><span className="flex-1">{listError}</span>
+        <Button variant="outline" size="sm" onClick={() => { setLoading(true); setResult(null); setListError(''); setReloadKey((current) => current + 1); }}>Thử lại</Button>
+      </div>}
       {error && <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><AlertCircle className="size-4" />{error}</div>}
 
-      <div className="space-y-3 sm:hidden">
+      {!listError && <div className="space-y-3 sm:hidden">
         {loading ? <div className="rounded-xl border bg-white py-10 text-center"><Loader2 className="mx-auto size-5 animate-spin" /></div>
           : (result?.content?.length ?? 0) === 0 ? <div className="rounded-xl border bg-white p-6 text-center text-sm text-[#71717A]">Không tìm thấy khách hàng.</div>
             : result.content.map((customer) => <article key={customer.id} className="space-y-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
@@ -76,8 +91,8 @@ export default function AdminCustomersPanel() {
               <div className="flex items-center justify-between text-xs text-[#71717A]"><span>{customer.orderCount} đơn hàng</span><span>{formatDate(customer.createdAt)}</span></div>
               <Button variant="outline" size="sm" className="w-full" onClick={() => openCustomer(customer.id)}>Xem chi tiết</Button>
             </article>)}
-      </div>
-      <div className="hidden overflow-x-auto rounded-xl border border-[#E4E4E7] bg-white sm:block">
+      </div>}
+      {!listError && <div className="hidden overflow-x-auto rounded-xl border border-[#E4E4E7] bg-white sm:block">
         <Table>
           <TableHeader><TableRow><TableHead>Khách hàng</TableHead><TableHead>Email</TableHead><TableHead>Số đơn</TableHead><TableHead>Ngày đăng ký</TableHead><TableHead className="text-right">Chi tiết</TableHead></TableRow></TableHeader>
           <TableBody>
@@ -92,13 +107,13 @@ export default function AdminCustomersPanel() {
                 </TableRow>)}
           </TableBody>
         </Table>
-      </div>
+      </div>}
 
-      <div className="flex items-center justify-end gap-3 text-sm text-[#71717A]">
+      {result && !listError && <div className="flex items-center justify-end gap-3 text-sm text-[#71717A]">
         <span>Trang {page + 1} / {Math.max(result?.totalPages ?? 1, 1)}</span>
-        <Button variant="outline" size="icon" aria-label="Trang trước" disabled={page === 0 || loading} onClick={() => { setLoading(true); setSelected(null); setPage(page - 1); }}><ChevronLeft className="size-4" /></Button>
-        <Button variant="outline" size="icon" aria-label="Trang sau" disabled={(result?.last ?? true) || loading} onClick={() => { setLoading(true); setSelected(null); setPage(page + 1); }}><ChevronRight className="size-4" /></Button>
-      </div>
+        <Button variant="outline" size="icon" aria-label="Trang trước" disabled={page === 0 || loading} onClick={() => { setLoading(true); setResult(null); setSelected(null); setPage(page - 1); }}><ChevronLeft className="size-4" /></Button>
+        <Button variant="outline" size="icon" aria-label="Trang sau" disabled={(result?.last ?? true) || loading} onClick={() => { setLoading(true); setResult(null); setSelected(null); setPage(page + 1); }}><ChevronRight className="size-4" /></Button>
+      </div>}
 
       {detailLoading && <p className="flex items-center gap-2 text-sm text-[#71717A]"><Loader2 className="size-4 animate-spin" />Đang tải chi tiết...</p>}
       {selected && <div className="rounded-xl border border-[#E4E4E7] bg-white p-5">
