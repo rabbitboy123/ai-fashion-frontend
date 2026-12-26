@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, ShoppingBag, CheckCircle, Wand2, Loader2, Clock, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -44,6 +44,22 @@ const GENDERS = [
   { id: 'MALE', label: 'Nam giới (Menswear)', backendValue: 'MEN' },
 ];
 
+const ADVICE_LABELS = {
+  GEMINI: 'Lời tư vấn từ Gemini',
+  CATALOG: 'Gợi ý theo danh mục cửa hàng',
+};
+
+function getAvailableVariant(item) {
+  const raw = item.availableVariants?.find((variant) => variant.id != null && variant.stockQuantity > 0);
+  if (!raw) return null;
+  return {
+    ...raw,
+    sizeName: raw.sizeName || raw.size,
+    colorName: raw.colorName || raw.color,
+    imageUrl: raw.imageUrl || item.imageUrl,
+  };
+}
+
 export const AIStylistPage = () => {
   const { addToCart } = useCart();
   const { isAuthenticated } = useAuth();
@@ -55,6 +71,7 @@ export const AIStylistPage = () => {
   const [selectedGender, setSelectedGender] = useState(GENDERS[0].id);
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [recommendationError, setRecommendationError] = useState('');
   const [recommendation, setRecommendation] = useState(null);
   const [addedAll, setAddedAll] = useState(false);
   const [addedItemIds, setAddedItemIds] = useState(new Set());
@@ -64,47 +81,14 @@ export const AIStylistPage = () => {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyList, setHistoryList] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
-
-  // Tự động khởi tạo bộ gợi ý ban đầu khi vào trang
-  useEffect(() => {
-    let isMounted = true;
-    const fetchInitialRecommendation = async () => {
-      setIsGenerating(true);
-      try {
-        const occObj = OCCASIONS.find((o) => o.id === OCCASIONS[0].id);
-        const stObj = STYLES.find((s) => s.id === STYLES[0].id);
-        const colObj = COLORS.find((c) => c.id === COLORS[0].id);
-        const bgObj = BUDGETS.find((b) => b.id === BUDGETS[1].id);
-
-        const data = await aiService.getRecommendation({
-          occasion: occObj.backendValue,
-          style: stObj.backendValue,
-          preferredColor: colObj.backendValue,
-          budgetMin: bgObj.min,
-          budgetMax: bgObj.max,
-          genderTarget: GENDERS[0].backendValue,
-        });
-
-        if (isMounted && data) {
-          setRecommendation(data);
-        }
-      } catch (err) {
-        console.warn('Lỗi khi tải gợi ý ban đầu:', err);
-      } finally {
-        if (isMounted) setIsGenerating(false);
-      }
-    };
-
-    fetchInitialRecommendation();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const [historyError, setHistoryError] = useState('');
 
   // Xử lý bấm nút Phân tích phối đồ
   const handleGenerate = async () => {
+    if (isGenerating) return;
     setIsGenerating(true);
+    setRecommendationError('');
+    setRecommendation(null);
     setAddedAll(false);
     setAddedItemIds(new Set());
 
@@ -122,13 +106,12 @@ export const AIStylistPage = () => {
         budgetMin: bgObj?.min,
         budgetMax: bgObj?.max,
         genderTarget: genObj?.backendValue || 'UNISEX',
+        generateAdvice: true,
       });
 
-      if (data) {
-        setRecommendation(data);
-      }
-    } catch (err) {
-      console.error('Lỗi khi tạo gợi ý AI:', err);
+      setRecommendation(data);
+    } catch {
+      setRecommendationError('Chưa tải được gợi ý từ cửa hàng. Bạn có thể bấm Gợi ý phối đồ để thử lại.');
     } finally {
       setIsGenerating(false);
     }
@@ -138,11 +121,12 @@ export const AIStylistPage = () => {
   const handleOpenHistory = async () => {
     setShowHistoryModal(true);
     setLoadingHistory(true);
+    setHistoryError('');
     try {
       const data = await aiService.getHistory();
       setHistoryList(data || []);
-    } catch (err) {
-      console.error('Lỗi khi tải lịch sử:', err);
+    } catch {
+      setHistoryError('Chưa tải được lịch sử tư vấn. Vui lòng thử lại.');
     } finally {
       setLoadingHistory(false);
     }
@@ -151,6 +135,7 @@ export const AIStylistPage = () => {
   // Áp dụng bộ trang phục từ lịch sử tư vấn
   const handleLoadHistoryItem = (historyItem) => {
     setRecommendation(historyItem);
+    setRecommendationError('');
     setShowHistoryModal(false);
     setAddedItemIds(new Set());
     setAddedAll(false);
@@ -159,26 +144,9 @@ export const AIStylistPage = () => {
 
   // Thêm 1 món lẻ vào giỏ hàng (chuẩn hóa variant thích ứng hoàn hảo với CartContext)
   const handleAddSingleItem = async (item) => {
+    const variant = getAvailableVariant(item);
+    if (!variant) return;
     try {
-      const raw = item.availableVariants?.[0];
-      const variant = raw
-        ? {
-            id: raw.id,
-            sizeName: raw.sizeName || raw.size || 'M',
-            colorName: raw.colorName || raw.color || 'Tiêu chuẩn',
-            stockQuantity: raw.stockQuantity ?? 10,
-            additionalPrice: raw.additionalPrice ?? 0,
-            imageUrl: raw.imageUrl || item.imageUrl,
-          }
-        : {
-            id: item.id,
-            sizeName: 'M',
-            colorName: 'Tiêu chuẩn',
-            stockQuantity: 10,
-            additionalPrice: 0,
-            imageUrl: item.imageUrl,
-          };
-
       await addToCart(variant, item, 1);
       setAddedItemIds((prev) => new Set([...prev, item.id]));
       showToast(`Đã thêm "${item.name}" (Size: ${variant.sizeName}, Màu: ${variant.colorName}) vào Giỏ Hàng!`);
@@ -190,35 +158,17 @@ export const AIStylistPage = () => {
 
   // Thêm cả 3 món (toàn bộ bộ phối đồ) vào giỏ hàng
   const handleAddAllToCart = async () => {
-    if (!recommendation?.items?.length) return;
+    if (!canAddOutfit) return;
 
     try {
-      for (const item of recommendation.items) {
-        const raw = item.availableVariants?.[0];
-        const variant = raw
-          ? {
-              id: raw.id,
-              sizeName: raw.sizeName || raw.size || 'M',
-              colorName: raw.colorName || raw.color || 'Tiêu chuẩn',
-              stockQuantity: raw.stockQuantity ?? 10,
-              additionalPrice: raw.additionalPrice ?? 0,
-              imageUrl: raw.imageUrl || item.imageUrl,
-            }
-          : {
-              id: item.id,
-              sizeName: 'M',
-              colorName: 'Tiêu chuẩn',
-              stockQuantity: 10,
-              additionalPrice: 0,
-              imageUrl: item.imageUrl,
-            };
+      for (const { item, variant } of outfit) {
         await addToCart(variant, item, 1);
       }
 
       setAddedAll(true);
       const allIds = new Set(recommendation.items.map((i) => i.id));
       setAddedItemIds(allIds);
-      showToast('Đã thêm trọn bộ 3 tác phẩm phối sẵn vào Giỏ Hàng!');
+      showToast('Đã thêm trọn bộ vào giỏ hàng.');
 
       setTimeout(() => setAddedAll(false), 3000);
     } catch (err) {
@@ -232,8 +182,12 @@ export const AIStylistPage = () => {
     setTimeout(() => setToastMessage(''), 3000);
   };
 
-  const totalOutfitPrice =
-    recommendation?.items?.reduce((sum, item) => sum + (Number(item.price) || 0), 0) || 0;
+  const outfit = (recommendation?.items ?? []).map((item) => ({ item, variant: getAvailableVariant(item) }));
+  const canAddOutfit = outfit.length > 0 && outfit.every(({ variant }) => variant);
+  const totalOutfitPrice = outfit.reduce(
+    (sum, { item, variant }) => sum + Number(item.price ?? 0) + Number(variant?.additionalPrice ?? 0),
+    0,
+  );
 
   return (
     <div className="max-w-5xl mx-auto space-y-12 py-4 sm:py-8 px-4 sm:px-6 relative">
@@ -443,11 +397,14 @@ export const AIStylistPage = () => {
             ) : (
               <>
                 <Wand2 className="w-4 h-4" />
-                <span>Khởi Tạo Gợi Ý Phối Đồ</span>
+                <span>Gợi ý phối đồ</span>
               </>
             )}
           </motion.button>
         </div>
+        {recommendationError && (
+          <p role="alert" className="mt-3 text-sm text-red-700">{recommendationError}</p>
+        )}
       </div>
 
       {/* AI Recommendation Showcase */}
@@ -469,7 +426,7 @@ export const AIStylistPage = () => {
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-semibold text-[#C5A880] uppercase tracking-wider">
-                      Lời Khuyên Từ Gemini Haute Couture Stylist
+                      {ADVICE_LABELS[recommendation.adviceSource] ?? 'Lời tư vấn phối đồ'}
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#2A4843]/10 text-[#2A4843] font-bold">
                       Độ hòa hợp: {recommendation.scoreAvg}%
@@ -486,7 +443,7 @@ export const AIStylistPage = () => {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-xl font-serif text-[#121212] tracking-tight">
-                  Top 3 Tác Phẩm Đề Xuất Cho Bộ Trang Phục
+                  Sản phẩm gợi ý
                 </h3>
                 <span className="text-xs text-[#71717A]">
                   Tuyển chọn từ kho lưu trữ Bespoke
@@ -500,7 +457,7 @@ export const AIStylistPage = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {recommendation.items.map((item, idx) => {
+                  {outfit.map(({ item, variant }, idx) => {
                     const isItemAdded = addedItemIds.has(item.id);
                     return (
                       <motion.div
@@ -553,16 +510,17 @@ export const AIStylistPage = () => {
                               <div className="pt-3 border-t border-[#E4E4E7] flex items-center justify-between gap-2">
                                 <div>
                                   <span className="text-xs text-[#71717A] block text-[10px] uppercase">
-                                    Giá niêm yết
+                                    {variant ? [variant.sizeName, variant.colorName].filter(Boolean).join(' · ') || 'Giá' : 'Giá niêm yết'}
                                   </span>
                                   <span className="text-sm font-bold text-[#121212]">
-                                    {formatCurrency(item.price)}
+                                    {formatCurrency(Number(item.price ?? 0) + Number(variant?.additionalPrice ?? 0))}
                                   </span>
                                 </div>
 
                                 <button
                                   onClick={() => handleAddSingleItem(item)}
-                                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                                  disabled={!variant}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
                                     isItemAdded
                                       ? 'bg-[#2A4843] text-white'
                                       : 'bg-[#FAFAFA] border border-[#E4E4E7] text-[#121212] hover:bg-[#121212] hover:text-white'
@@ -576,7 +534,7 @@ export const AIStylistPage = () => {
                                   ) : (
                                     <>
                                       <ShoppingBag className="w-3.5 h-3.5" />
-                                      <span>Chọn món</span>
+                                      <span>{variant ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
                                     </>
                                   )}
                                 </button>
@@ -592,7 +550,7 @@ export const AIStylistPage = () => {
             </div>
 
             {/* Direct All-in-One CTA Outfit Bar */}
-            {recommendation.items && recommendation.items.length > 0 && (
+            {canAddOutfit && (
               <div className="bg-[#FFFFFF] rounded-2xl border border-[#C5A880]/40 p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-md">
                 <div className="space-y-1 text-center sm:text-left">
                   <span className="text-xs uppercase tracking-widest text-[#C5A880] font-semibold">
@@ -674,12 +632,19 @@ export const AIStylistPage = () => {
                     <Loader2 className="w-6 h-6 animate-spin text-[#C5A880]" />
                     <span className="text-xs">Đang tải lịch sử tư vấn...</span>
                   </div>
+                ) : historyError ? (
+                  <div className="py-8 text-center">
+                    <p role="alert" className="text-sm text-red-700">{historyError}</p>
+                    <button type="button" onClick={handleOpenHistory} className="mt-3 text-sm underline">
+                      Thử lại
+                    </button>
+                  </div>
                 ) : historyList.length === 0 ? (
                   <div className="py-12 text-center text-[#71717A] space-y-2">
                     <Sparkles className="w-8 h-8 mx-auto text-[#C5A880]/60" />
                     <p className="text-sm font-medium text-[#121212]">Chưa có lịch sử tư vấn nào</p>
                     <p className="text-xs">
-                      Hãy hoàn thành khảo sát và bấm "Khởi tạo gợi ý" để lưu giữ bộ phối đầu tiên.
+                      Bấm “Gợi ý phối đồ” để lưu bộ phối đầu tiên.
                     </p>
                   </div>
                 ) : (
