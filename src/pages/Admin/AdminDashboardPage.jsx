@@ -16,6 +16,7 @@ import {
   Search,
   Edit3,
   Trash2,
+  Eye,
   EyeOff,
   AlertTriangle,
   AlertCircle,
@@ -119,9 +120,9 @@ export const AdminDashboardPage = () => {
   // Modal Sửa tác phẩm
   const [editingProduct, setEditingProduct] = useState(null);
 
-  // Modal Xác nhận Ẩn tác phẩm (soft delete -> INACTIVE)
-  const [hidingProductTarget, setHidingProductTarget] = useState(null);
-  const [isHidingProduct, setIsHidingProduct] = useState(false);
+  // Xác nhận thay đổi trạng thái bán
+  const [visibilityTarget, setVisibilityTarget] = useState(null);
+  const [savingVisibility, setSavingVisibility] = useState(false);
 
   // Modal Thêm Biến thể mới cho tác phẩm cụ thể
   const [variantModalProductId, setVariantModalProductId] = useState(null);
@@ -530,32 +531,40 @@ export const AdminDashboardPage = () => {
   };
 
   // Ẩn tác phẩm (backend DELETE chuyển sang INACTIVE, không xóa vật lý)
-  const handleOpenHideModal = (e, product) => {
+  const openVisibilityModal = (e, product) => {
     e.stopPropagation();
     setModalError('');
-    setHidingProductTarget(product);
+    setVisibilityTarget(product);
   };
 
-  const handleConfirmHideProduct = async () => {
-    if (!hidingProductTarget) return;
+  const reopening = visibilityTarget?.status === 'INACTIVE';
+  const visibilityAction = reopening ? 'Mở bán lại' : 'Ẩn sản phẩm';
+
+  const saveVisibility = async () => {
+    if (!visibilityTarget) return;
     setModalError('');
-    setIsHidingProduct(true);
+    setSavingVisibility(true);
     try {
-      await adminService.deleteProduct(hidingProductTarget.id);
+      const status = reopening ? 'ACTIVE' : 'INACTIVE';
+      if (reopening) {
+        await adminService.updateProduct(visibilityTarget.id, { status });
+      } else {
+        await adminService.deleteProduct(visibilityTarget.id);
+      }
       setProducts((prev) =>
         prev.map((p) =>
-          p.id === hidingProductTarget.id ? { ...p, status: 'INACTIVE' } : p
+          p.id === visibilityTarget.id ? { ...p, status } : p
         )
       );
       showFeedback(
         'success',
-        `Đã chuyển tác phẩm "${hidingProductTarget.name}" sang trạng thái INACTIVE (ẩn khỏi cửa hàng).`
+        `Đã chuyển tác phẩm "${visibilityTarget.name}" sang trạng thái ${status}.`
       );
-      setHidingProductTarget(null);
+      setVisibilityTarget(null);
     } catch (err) {
-      setModalError(getErrorMessage(err, 'Không thể ẩn tác phẩm này.'));
+      setModalError(getErrorMessage(err, 'Không thể cập nhật trạng thái bán.'));
     } finally {
-      setIsHidingProduct(false);
+      setSavingVisibility(false);
     }
   };
 
@@ -668,7 +677,7 @@ export const AdminDashboardPage = () => {
     setModalError('');
     setIsDeletingVariant(true);
     try {
-      await adminService.deleteVariant(productId, variant.id);
+      await adminService.deleteVariant(variant.id);
       setProducts((prev) =>
         prev.map((p) => {
           if (p.id !== productId) return p;
@@ -686,7 +695,14 @@ export const AdminDashboardPage = () => {
         `Đã xóa vật lý biến thể ${variant.sizeName} / ${variant.colorName} (#${variant.id}).`
       );
     } catch (err) {
-      setModalError(getErrorMessage(err, 'Không thể xóa biến thể này.'));
+      const message = getErrorMessage(err, 'Không thể xóa biến thể này.');
+      if ([404, 409].includes(err.response?.status)) {
+        setDeletingVariantTarget(null);
+        showFeedback('error', message);
+        await loadDashboardData({ isRefresh: true });
+      } else {
+        setModalError(message);
+      }
     } finally {
       setIsDeletingVariant(false);
     }
@@ -729,9 +745,9 @@ export const AdminDashboardPage = () => {
             Quản Trị Hệ Thống May Đo
           </h1>
           <p className="text-xs text-[#71717A] font-light">
-            {activeTab === 'inventory' && 'Thêm, sửa, ẩn tác phẩm; quản lý biến thể và tồn kho.'}
+            {activeTab === 'inventory' && 'Quản lý sản phẩm, trạng thái bán và tồn kho theo biến thể.'}
             {activeTab === 'orders' && 'Theo dõi đơn hàng, cập nhật trạng thái và ghi nhận hoàn tiền thủ công.'}
-            {activeTab === 'customers' && 'Tra cứu khách đã đăng ký và xem lịch sử đơn hàng.'}
+            {activeTab === 'customers' && 'Quản lý hồ sơ, trạng thái tài khoản và lịch sử mua hàng.'}
             {activeTab === 'payments' && 'Theo dõi giao dịch chuyển khoản cần đối soát.'}
           </p>
         </div>
@@ -987,13 +1003,12 @@ export const AdminDashboardPage = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={(e) => handleOpenHideModal(e, p)}
-                            disabled={isInactive}
+                            onClick={(e) => openVisibilityModal(e, p)}
                             className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-[#E4E4E7] hover:border-amber-500 hover:bg-amber-50 text-[#71717A] hover:text-amber-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer text-[11px]"
-                            title={isInactive ? 'Tác phẩm đã ở trạng thái INACTIVE' : 'Ẩn tác phẩm (chuyển sang INACTIVE)'}
+                            title={isInactive ? 'Mở bán lại' : 'Ẩn tác phẩm (chuyển sang INACTIVE)'}
                           >
-                            <EyeOff className="w-3.5 h-3.5" />
-                            <span className="sm:hidden">{isInactive ? 'Đã ẩn' : 'Ẩn'}</span>
+                            {isInactive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                            <span className={isInactive ? '' : 'sm:hidden'}>{isInactive ? 'Mở bán lại' : 'Ẩn'}</span>
                           </button>
                         </div>
 
@@ -1023,7 +1038,7 @@ export const AdminDashboardPage = () => {
                               )}
                             </h4>
                             <span className="text-[11px] text-[#71717A] block">
-                              Nhập tồn kho (số nguyên không âm) rồi bấm lưu. Xóa biến thể tạm khóa khi chưa chốt quy tắc giữ lịch sử đơn.
+                              Nhập tồn kho (số nguyên không âm) rồi bấm lưu. Chỉ xóa được biến thể chưa có trong giỏ hoặc đơn hàng.
                             </span>
                           </div>
 
@@ -1073,6 +1088,11 @@ export const AdminDashboardPage = () => {
                                     </span>
                                   </div>
 
+                                  {v.canDelete !== true && (
+                                    <span className="text-xs text-[#71717A]">
+                                      {v.deleteBlockedReason || 'Chưa xác định được quyền xóa biến thể.'}
+                                    </span>
+                                  )}
                                   <div className="flex items-center gap-1.5 shrink-0">
                                     <input
                                       type="number"
@@ -1111,10 +1131,10 @@ export const AdminDashboardPage = () => {
                                     <button
                                       type="button"
                                       onClick={() => handleOpenDeleteVariantModal(p.id, v)}
-                                      disabled
-                                      className="p-2 rounded-lg text-[#71717A] border border-transparent opacity-40 cursor-not-allowed"
-                                      title="Tạm khóa xóa biến thể đến khi có quy tắc dữ liệu"
-                                      aria-label="Xóa biến thể tạm khóa"
+                                      disabled={v.canDelete !== true}
+                                      className="p-2 rounded-lg text-[#71717A] hover:text-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                      title={v.deleteBlockedReason || 'Xóa biến thể'}
+                                      aria-label={`Xóa biến thể ${v.sizeName} / ${v.colorName}`}
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
@@ -1703,8 +1723,8 @@ export const AdminDashboardPage = () => {
         </div>
       )}
 
-      {/* MODAL XÁC NHẬN ẨN TÁC PHẨM (SOFT DELETE -> INACTIVE) */}
-      {hidingProductTarget && (
+      {/* Xác nhận thay đổi trạng thái bán */}
+      {visibilityTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
           <div className="rounded-3xl bg-white border border-[#E4E4E7] p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
@@ -1712,12 +1732,12 @@ export const AdminDashboardPage = () => {
             </div>
             <div className="text-center space-y-1.5">
               <h3 className="text-base font-serif font-bold text-[#121212]">
-                Xác Nhận Ẩn Tác Phẩm (INACTIVE)
+                {visibilityAction}
               </h3>
               <p className="text-xs text-[#71717A] leading-relaxed">
                 Thao tác này sẽ chuyển tác phẩm{' '}
-                <strong className="text-[#121212]">"{hidingProductTarget.name}"</strong> sang trạng
-                thái <strong>INACTIVE</strong> (không xóa vật lý dữ liệu).
+                <strong className="text-[#121212]">"{visibilityTarget.name}"</strong> sang trạng
+                thái <strong>{reopening ? 'đang bán' : 'đã ẩn'}</strong>.
               </p>
             </div>
             {modalError && (
@@ -1728,20 +1748,20 @@ export const AdminDashboardPage = () => {
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setHidingProductTarget(null)}
-                disabled={isHidingProduct}
+                onClick={() => setVisibilityTarget(null)}
+                disabled={savingVisibility}
                 className="px-5 py-2.5 rounded-full border border-[#E4E4E7] text-xs font-semibold text-[#71717A] hover:bg-[#F4F4F5] cursor-pointer"
               >
                 Hủy Bỏ
               </button>
               <button
                 type="button"
-                onClick={handleConfirmHideProduct}
-                disabled={isHidingProduct}
+                onClick={saveVisibility}
+                disabled={savingVisibility}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-amber-600 text-white hover:bg-amber-700 text-xs font-semibold uppercase tracking-wider transition-colors shadow-md cursor-pointer disabled:opacity-50"
               >
-                {isHidingProduct && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Xác Nhận Ẩn</span>
+                {savingVisibility && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Xác nhận</span>
               </button>
             </div>
           </div>
@@ -1950,8 +1970,7 @@ export const AdminDashboardPage = () => {
                 <strong className="text-[#121212]">
                   Size {deletingVariantTarget.variant.sizeName} / {deletingVariantTarget.variant.colorName}
                 </strong>{' '}
-                (#{deletingVariantTarget.variant.id}). Thao tác này không thể hoàn tác. Nếu biến
-                thể đã tham chiếu trong đơn hàng, backend chưa có guard rõ ràng (đang chờ quyết định Product Owner).
+                (#{deletingVariantTarget.variant.id}). Thao tác này không thể hoàn tác.
               </p>
             </div>
             {modalError && (

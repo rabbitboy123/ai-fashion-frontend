@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Search, Users } from 'lucide-react';
+import CustomerActions from './CustomerActions';
 import adminService from '@/services/adminService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,6 +32,14 @@ export default function AdminCustomersPanel() {
     return () => { current = false; };
   }, [query, page, reloadKey]);
 
+  const detailRequest = useRef(0);
+  const closeDetail = () => {
+    detailRequest.current++;
+    setSelected(null);
+    setDetailLoading(false);
+    setError('');
+  };
+
   const search = (event) => {
     event.preventDefault();
     if (page !== 0 || query !== searchInput.trim()) {
@@ -43,21 +52,23 @@ export default function AdminCustomersPanel() {
       setListError('');
       setReloadKey((current) => current + 1);
     }
-    setSelected(null);
+    closeDetail();
     setPage(0);
     setQuery(searchInput.trim());
   };
 
   const openCustomer = async (id) => {
+    const request = ++detailRequest.current;
     setDetailLoading(true);
     setSelected(null);
     setError('');
     try {
-      setSelected(await adminService.getCustomerById(id));
+      const customer = await adminService.getCustomerById(id);
+      if (request === detailRequest.current) setSelected(customer);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Không thể mở chi tiết khách hàng.');
+      if (request === detailRequest.current) setError(err?.response?.data?.message || 'Không thể mở chi tiết khách hàng.');
     } finally {
-      setDetailLoading(false);
+      if (request === detailRequest.current) setDetailLoading(false);
     }
   };
 
@@ -111,16 +122,24 @@ export default function AdminCustomersPanel() {
 
       {result && !listError && <div className="flex items-center justify-end gap-3 text-sm text-[#71717A]">
         <span>Trang {page + 1} / {Math.max(result?.totalPages ?? 1, 1)}</span>
-        <Button variant="outline" size="icon" aria-label="Trang trước" disabled={page === 0 || loading} onClick={() => { setLoading(true); setResult(null); setSelected(null); setPage(page - 1); }}><ChevronLeft className="size-4" /></Button>
-        <Button variant="outline" size="icon" aria-label="Trang sau" disabled={(result?.last ?? true) || loading} onClick={() => { setLoading(true); setResult(null); setSelected(null); setPage(page + 1); }}><ChevronRight className="size-4" /></Button>
+        <Button variant="outline" size="icon" aria-label="Trang trước" disabled={page === 0 || loading} onClick={() => { setLoading(true); setResult(null); closeDetail(); setPage(page - 1); }}><ChevronLeft className="size-4" /></Button>
+        <Button variant="outline" size="icon" aria-label="Trang sau" disabled={(result?.last ?? true) || loading} onClick={() => { setLoading(true); setResult(null); closeDetail(); setPage(page + 1); }}><ChevronRight className="size-4" /></Button>
       </div>}
 
       {detailLoading && <p className="flex items-center gap-2 text-sm text-[#71717A]"><Loader2 className="size-4 animate-spin" />Đang tải chi tiết...</p>}
       {selected && <div className="rounded-xl border border-[#E4E4E7] bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div><h3 className="font-serif text-xl">{selected.fullName}</h3><p className="text-sm text-[#71717A]">{selected.email}</p></div>
-          <Button variant="outline" size="sm" onClick={() => setSelected(null)}>Đóng</Button>
+          <Button variant="outline" size="sm" onClick={closeDetail}>Đóng</Button>
         </div>
+        {selected.status && <CustomerActions key={selected.id} customer={selected} onSaved={(id, updated) => {
+          setSelected((current) => current?.id === id ? updated : current);
+          if (!updated && result?.content.length === 1 && page > 0) {
+            setPage(page - 1);
+          } else {
+            setReloadKey((key) => key + 1);
+          }
+        }} />}
         <h4 className="mt-5 text-sm font-semibold">Lịch sử đơn hàng ({selected.orders?.length ?? 0})</h4>
         {(selected.orders?.length ?? 0) === 0 ? <p className="mt-2 text-sm text-[#71717A]">Khách chưa có đơn hàng.</p>
           : <div className="mt-2 max-h-64 overflow-auto"><Table><TableHeader><TableRow><TableHead>Mã đơn</TableHead><TableHead>Ngày đặt</TableHead><TableHead>Trạng thái</TableHead><TableHead className="text-right">Tổng tiền</TableHead></TableRow></TableHeader><TableBody>
