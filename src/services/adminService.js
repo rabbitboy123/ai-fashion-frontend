@@ -33,6 +33,11 @@ export const adminService = {
     return data;
   },
 
+  createCustomer: async ({ fullName, email }) => {
+    const response = await apiInstance.post('/admin/customers', { fullName, email });
+    return requireEntity(response, 'khách hàng vừa tạo');
+  },
+
   updateCustomer: async (id, fullName) => {
     const response = await apiInstance.patch(`/admin/customers/${id}`, { fullName });
     return requireEntity(response, 'khách hàng vừa sửa', id);
