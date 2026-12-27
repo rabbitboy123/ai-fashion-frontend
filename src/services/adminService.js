@@ -33,6 +33,20 @@ export const adminService = {
     return data;
   },
 
+  updateCustomer: async (id, fullName) => {
+    const response = await apiInstance.patch(`/admin/customers/${id}`, { fullName });
+    return requireEntity(response, 'khách hàng vừa sửa', id);
+  },
+
+  setCustomerStatus: async (id, status) => {
+    const response = await apiInstance.patch(`/admin/customers/${id}/status`, { status });
+    return requireEntity(response, 'khách hàng vừa cập nhật trạng thái', id);
+  },
+
+  deleteCustomer: async (id) => {
+    await apiInstance.delete(`/admin/customers/${id}`);
+  },
+
   getCustomerById: async (id) => {
     const response = await apiInstance.get(`/admin/customers/${id}`);
     return requireEntity(response, 'khách hàng', id);
@@ -88,9 +102,9 @@ export const adminService = {
   },
 
   /**
-   * Xóa vật lý một biến thể cụ thể (hiện backend chưa có guard tham chiếu đơn hàng rõ ràng).
+   * Xóa biến thể chưa được tham chiếu bởi giỏ hoặc đơn hàng.
    */
-  deleteVariant: async (productId, variantId) => {
+  deleteVariant: async (variantId) => {
     const response = await apiInstance.delete(`/admin/variants/${variantId}`);
     return response.data?.data || response.data;
   },
