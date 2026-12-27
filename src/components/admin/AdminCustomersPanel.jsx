@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Search, Users } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Search, UserPlus, Users } from 'lucide-react';
 import CustomerActions from './CustomerActions';
 import adminService from '@/services/adminService';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,10 @@ export default function AdminCustomersPanel() {
   const [error, setError] = useState('');
   const [listError, setListError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [createdEmail, setCreatedEmail] = useState('');
 
   useEffect(() => {
     let current = true;
@@ -72,6 +76,38 @@ export default function AdminCustomersPanel() {
     }
   };
 
+  const createCustomer = async (event) => {
+    event.preventDefault();
+    if (creating) return;
+    const form = new FormData(event.currentTarget);
+    const fullName = form.get('fullName').trim();
+    const email = form.get('email').trim();
+    if (!fullName) {
+      setCreateError('Vui lòng nhập họ và tên.');
+      return;
+    }
+    setCreating(true);
+    setCreateError('');
+    try {
+      const customer = await adminService.createCustomer({ fullName, email });
+      closeDetail();
+      setSelected(customer);
+      setCreatedEmail(customer.email);
+      setSearchInput(customer.email);
+      setQuery(customer.email);
+      setPage(0);
+      setLoading(true);
+      setResult(null);
+      setListError('');
+      setReloadKey((key) => key + 1);
+      setShowCreate(false);
+    } catch (err) {
+      setCreateError(err?.response?.data?.message || 'Không thể tạo tài khoản. Vui lòng thử lại.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return (
     <section className="space-y-5" aria-label="Quản lý khách hàng">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -79,8 +115,33 @@ export default function AdminCustomersPanel() {
           <h2 className="font-serif text-2xl text-[#121212]">Khách hàng đã đăng ký</h2>
           <p className="text-sm text-[#71717A]">Tìm theo tên hoặc email, xem số đơn và lịch sử mua hàng.</p>
         </div>
-        {result && !listError && <span className="text-sm text-[#71717A]">{result.totalElements} khách hàng</span>}
+        <div className="flex flex-wrap items-center gap-3">
+          {result && !listError && <span className="text-sm text-[#71717A]">{result.totalElements} khách hàng</span>}
+          {!showCreate && <Button onClick={() => { setCreateError(''); setCreatedEmail(''); setShowCreate(true); }}>
+            <UserPlus className="size-4" /> Tạo khách
+          </Button>}
+        </div>
       </div>
+
+      {showCreate && <form onSubmit={createCustomer} aria-label="Tạo khách hàng" className="max-w-lg space-y-3 rounded-xl border bg-white p-4">
+        <label className="block space-y-1 text-sm">
+          <span>Họ và tên</span>
+          <Input name="fullName" autoComplete="off" maxLength={100} required disabled={creating} />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span>Email đăng nhập</span>
+          <Input name="email" type="email" autoComplete="off" maxLength={150} required disabled={creating} />
+        </label>
+        <p className="text-sm text-[#71717A]">Khách vào Quên mật khẩu và dùng email này để nhận mã đặt mật khẩu lần đầu.</p>
+        {createError && <p role="alert" className="text-sm text-red-700">{createError}</p>}
+        <div className="flex gap-2">
+          <Button type="submit" disabled={creating}>{creating ? 'Đang tạo…' : 'Tạo tài khoản'}</Button>
+          <Button type="button" variant="outline" disabled={creating} onClick={() => setShowCreate(false)}>Hủy</Button>
+        </div>
+      </form>}
+      {createdEmail && <p role="status" className="break-words rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
+        Đã tạo tài khoản {createdEmail}. Hướng dẫn khách vào Quên mật khẩu để yêu cầu mã.
+      </p>}
 
       <form onSubmit={search} className="flex max-w-lg gap-2">
         <Input aria-label="Tìm khách hàng" placeholder="Tên hoặc email khách hàng" value={searchInput}
