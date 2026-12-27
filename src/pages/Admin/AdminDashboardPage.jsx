@@ -1205,9 +1205,10 @@ export const AdminDashboardPage = () => {
       {activeTab === 'orders' && (
         <section className="space-y-4" aria-label="Quản lý đơn hàng">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              Trạng thái
+            <div className="flex items-center gap-2 text-sm">
+              <label htmlFor="admin-order-group">Trạng thái</label>
               <select
+                id="admin-order-group"
                 className="rounded-lg border bg-white px-3 py-2"
                 value={orderGroup}
                 onChange={(event) => {
@@ -1220,7 +1221,7 @@ export const AdminDashboardPage = () => {
                 <option value="DELIVERED">Đã giao</option>
                 <option value="CANCELLED">Đã hủy</option>
               </select>
-            </label>
+            </div>
             {!orderLoading && !orderError && <p className="text-sm text-[#71717A]">{orderData.orders.totalElements} đơn hàng</p>}
           </div>
           <div className="rounded-3xl bg-white border border-[#E4E4E7] overflow-hidden shadow-xs divide-y divide-[#E4E4E7]">
