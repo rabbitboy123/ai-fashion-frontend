@@ -124,12 +124,14 @@ export const adminService = {
     return requireEntity(response, 'biến thể vừa cập nhật', variantId);
   },
 
-  /**
-   * Lấy danh sách tất cả các đơn hàng may đo thật từ Backend Database
-   */
-  getAllOrders: async () => {
-    const response = await apiInstance.get(API_ENDPOINTS.ADMIN.ORDERS);
-    return requireList(response, 'danh sách đơn hàng');
+  getOrderPage: async ({ page, group }) => {
+    const response = await apiInstance.get(API_ENDPOINTS.ADMIN.ORDER_PAGE, { params: { page, group } });
+    const data = response.data?.data;
+    if (!Array.isArray(data?.orders?.content) || typeof data.orders.totalPages !== 'number'
+        || typeof data.totalOrderCount !== 'number' || typeof data.totalOrderValue !== 'number') {
+      throw new Error('Máy chủ trả về trang đơn hàng không hợp lệ.');
+    }
+    return data;
   },
 
   getPaymentReconciliation: async () => {
