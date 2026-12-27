@@ -30,6 +30,7 @@ import Spinner from '@/components/common/Spinner/Spinner';
 import ImageUploader from '@/components/admin/ImageUploader';
 import AdminShell from '@/components/admin/AdminShell';
 import AdminCustomersPanel from '@/components/admin/AdminCustomersPanel';
+import { Button } from '@/components/ui/button';
 
 const LUXURY_FALLBACK_IMG =
   'https://images.unsplash.com/photo-1566174053879-31528523f8ae?q=80&w=600&auto=format&fit=crop';
@@ -73,7 +74,16 @@ const getPaymentStatusStyle = (status) => {
 export const AdminDashboardPage = () => {
   const [activeTab, setActiveTab] = useState('inventory');
   const [products, setProducts] = useState([]);
-  const [orders, setOrders] = useState([]);
+  const [orderPage, setOrderPage] = useState(0);
+  const [orderGroup, setOrderGroup] = useState('ALL');
+  const [orderRevision, setOrderRevision] = useState(0);
+  const [orderView, setOrderView] = useState({ key: null, data: null, error: '' });
+  const orderKey = `${orderPage}:${orderGroup}:${orderRevision}`;
+  const orderLoading = orderView.key !== orderKey;
+  const orderError = orderLoading ? '' : orderView.error;
+  const orderData = orderView.data;
+  const orders = orderData?.orders.content ?? [];
+  const reloadOrders = () => setOrderRevision((revision) => revision + 1);
   const [paymentReconciliation, setPaymentReconciliation] = useState([]);
   const [categories, setCategories] = useState([]);
 
@@ -153,14 +163,12 @@ export const AdminDashboardPage = () => {
     setCategoryError('');
 
     try {
-      const [productList, orderList, catRes] = await Promise.all([
+      const [productList, catRes] = await Promise.all([
         adminService.getProductsWithVariants(),
-        adminService.getAllOrders(),
         categoryService.getAllCategories().catch(() => null),
       ]);
 
       setProducts(productList);
-      setOrders(orderList);
 
       const catList = catRes?.data || catRes || [];
       if (Array.isArray(catList) && catList.length > 0) {
@@ -201,15 +209,13 @@ export const AdminDashboardPage = () => {
     let isMounted = true;
     const initDashboard = async () => {
       try {
-        const [productList, orderList, catRes] = await Promise.all([
+        const [productList, catRes] = await Promise.all([
           adminService.getProductsWithVariants(),
-          adminService.getAllOrders(),
           categoryService.getAllCategories().catch(() => null),
         ]);
         if (!isMounted) return;
 
         setProducts(productList);
-        setOrders(orderList);
 
         const catList = catRes?.data || catRes || [];
         if (Array.isArray(catList) && catList.length > 0) {
@@ -253,6 +259,36 @@ export const AdminDashboardPage = () => {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    let current = true;
+    adminService.getOrderPage({ page: orderPage, group: orderGroup })
+      .then((data) => {
+        if (!current) return;
+        const lastPage = Math.max(0, data.orders.totalPages - 1);
+        if (orderPage > lastPage) {
+          setOrderPage(lastPage);
+          return;
+        }
+        setOrderView({ key: orderKey, data, error: '' });
+      })
+      .catch((err) => {
+        if (current) {
+          setOrderView((previous) => ({
+            ...previous,
+            key: orderKey,
+            error: getErrorMessage(err, 'Không thể tải đơn hàng. Vui lòng thử lại.'),
+          }));
+        }
+      });
+    return () => { current = false; };
+  }, [orderKey, orderGroup, orderPage]);
+
+  const refreshDashboard = () => {
+    setOrderPage(0);
+    reloadOrders();
+    loadDashboardData({ isRefresh: true });
+  };
 
   // Mở rộng sản phẩm và nạp biến thể thật nếu chưa có
   const handleToggleExpand = async (productId) => {
@@ -342,9 +378,7 @@ export const AdminDashboardPage = () => {
     setUpdatingOrderId(orderId);
     try {
       const updated = await adminService.updateOrderStatus(orderId, newStatus);
-      setOrders((prev) =>
-        prev.map((o) => (String(o.id) === String(orderId) ? updated : o))
-      );
+      reloadOrders();
       showFeedback('success', `Đã cập nhật trạng thái đơn #${orderId} sang ${updated?.status || newStatus}.`);
     } catch (err) {
       showFeedback('error', getErrorMessage(err, 'Không thể cập nhật trạng thái đơn hàng.'));
@@ -376,7 +410,7 @@ export const AdminDashboardPage = () => {
       if (String(updated?.id) !== String(refundTarget.id)) {
         throw new Error('Máy chủ không trả về đúng đơn hàng sau khi ghi nhận hoàn tiền.');
       }
-      setOrders((prev) => prev.map((order) => (order.id === updated.id ? updated : order)));
+      reloadOrders();
       setRefundTarget(null);
       showFeedback('success', `Đã ghi nhận tham chiếu hoàn tiền cho đơn #${updated.id}.`);
     } catch (err) {
@@ -395,7 +429,7 @@ export const AdminDashboardPage = () => {
       if (String(updated?.id) !== String(cancelTarget.id)) {
         throw new Error('Máy chủ không trả về đúng đơn hàng sau khi yêu cầu hủy.');
       }
-      setOrders((prev) => prev.map((order) => (order.id === updated.id ? updated : order)));
+      reloadOrders();
       setCancelTarget(null);
       showFeedback(
         'success',
@@ -709,7 +743,6 @@ export const AdminDashboardPage = () => {
   };
 
   // Tính toán KPI thống kê
-  const totalRevenue = orders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
   const totalVariants = products.reduce((sum, p) => sum + (p.variants?.length || 0), 0);
   const totalStockCount = products.reduce((sum, p) => sum + getProductTotalStock(p), 0);
 
@@ -755,7 +788,7 @@ export const AdminDashboardPage = () => {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => loadDashboardData({ isRefresh: true })}
+            onClick={refreshDashboard}
             disabled={refreshing}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#E4E4E7] bg-white text-xs font-semibold text-[#121212] hover:bg-[#F4F4F5] transition-colors disabled:opacity-50 cursor-pointer"
           >
@@ -798,7 +831,7 @@ export const AdminDashboardPage = () => {
           </div>
           <button
             type="button"
-            onClick={() => loadDashboardData({ isRefresh: true })}
+            onClick={refreshDashboard}
             className="px-4 py-2 rounded-full bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors cursor-pointer self-start sm:self-auto"
           >
             Thử lại
@@ -845,9 +878,9 @@ export const AdminDashboardPage = () => {
             </div>
           </div>
           <div className="text-lg sm:text-2xl font-serif font-bold text-[#121212] break-words">
-            {formatCurrency(totalRevenue)}
+            {orderData ? formatCurrency(orderData.totalOrderValue) : '—'}
           </div>
-          <p className="text-[10px] text-[#71717A]">Tính trên {orders.length} đơn đang hiển thị</p>
+          <p className="text-[10px] text-[#71717A]">Tính trên toàn bộ đơn hàng</p>
         </div>
 
         <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#E4E4E7] shadow-xs space-y-2">
@@ -858,7 +891,7 @@ export const AdminDashboardPage = () => {
             </div>
           </div>
           <div className="text-lg sm:text-2xl font-serif font-bold text-[#121212]">
-            {orders.length}
+            {orderData?.totalOrderCount ?? '—'}
           </div>
           <p className="text-[10px] text-[#71717A]">Từ API quản trị</p>
         </div>
@@ -1170,13 +1203,39 @@ export const AdminDashboardPage = () => {
 
       {/* TAB 2: QUẢN LÝ ĐƠN HÀNG */}
       {activeTab === 'orders' && (
-        <div className="space-y-6">
+        <section className="space-y-4" aria-label="Quản lý đơn hàng">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm">
+              <label htmlFor="admin-order-group">Trạng thái</label>
+              <select
+                id="admin-order-group"
+                className="rounded-lg border bg-white px-3 py-2"
+                value={orderGroup}
+                onChange={(event) => {
+                  setOrderGroup(event.target.value);
+                  setOrderPage(0);
+                }}
+              >
+                <option value="ALL">Tất cả</option>
+                <option value="IN_PROGRESS">Đang xử lý</option>
+                <option value="DELIVERED">Đã giao</option>
+                <option value="CANCELLED">Đã hủy</option>
+              </select>
+            </div>
+            {!orderLoading && !orderError && <p className="text-sm text-[#71717A]">{orderData.orders.totalElements} đơn hàng</p>}
+          </div>
           <div className="rounded-3xl bg-white border border-[#E4E4E7] overflow-hidden shadow-xs divide-y divide-[#E4E4E7]">
-            {orders.length === 0 ? (
+            {orderLoading ? (
+              <p role="status" className="p-6 text-sm text-[#71717A]">Đang tải đơn hàng…</p>
+            ) : orderError ? (
+              <div className="flex flex-wrap items-center gap-3 p-6">
+                <p role="alert" className="text-sm text-red-700">{orderError}</p>
+                <Button variant="outline" size="sm" onClick={reloadOrders}>Thử lại</Button>
+              </div>
+            ) : orders.length === 0 ? (
               <div className="p-12 text-center space-y-2">
                 <Package className="w-8 h-8 text-[#A1A1AA] mx-auto" />
-                <p className="text-sm font-serif text-[#121212]">Chưa có đơn hàng nào</p>
-                <p className="text-xs text-[#71717A]">Các đơn đặt hàng từ khách sẽ hiển thị tại đây.</p>
+                <p className="text-sm font-serif text-[#121212]">Không có đơn hàng trong nhóm này.</p>
               </div>
             ) : (
               orders.map((order) => {
@@ -1326,7 +1385,16 @@ export const AdminDashboardPage = () => {
               })
             )}
           </div>
-        </div>
+          {!orderLoading && !orderError && orderData.orders.totalPages > 0 && (
+            <nav className="flex flex-wrap items-center justify-end gap-2" aria-label="Phân trang đơn hàng">
+              <Button variant="outline" size="sm" disabled={orderPage === 0}
+                onClick={() => setOrderPage(orderPage - 1)}>Trang trước</Button>
+              <span className="text-sm">Trang {orderPage + 1} / {orderData.orders.totalPages}</span>
+              <Button variant="outline" size="sm" disabled={orderData.orders.last}
+                onClick={() => setOrderPage(orderPage + 1)}>Trang sau</Button>
+            </nav>
+          )}
+        </section>
       )}
 
       {activeTab === 'payments' && (
